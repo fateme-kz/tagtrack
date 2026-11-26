@@ -202,58 +202,64 @@
                                     <div class="row g-3">
                                         <div class="col-md-3">
                                             <div class="form-floating">
-                                                <select class="form-control" id="fabric_density" name="fabric_density">
-                                                <label for="fabric_density">تراکم</label>
+                                                <select class="form-select" id="fabric_density" name="fabric_density">
                                                     <option value="40">40</option>
                                                     <option value="50">50</option>
                                                     <option value="60">60</option>
                                                     <option value="70">70</option>
                                                     <option value="80">80</option>
+                                                    <option value="__other__">سایر</option>
                                                 </select>
+                                                <input type="number" class="form-control d-none" id="fabric_density_custom" step="1" inputmode="numeric" placeholder="تراکم را وارد کنید">
+                                                <label for="fabric_density">تراکم</label>
                                             </div>
                                         </div>
                                         <div class="col-md-3">
                                             <div class="form-floating">
-                                                <select step="0.01" class="form-control" id="width" name="width">
+                                                <select class="form-select" id="width" name="width">
+                                                    <option value="1.1">1.1</option>
+                                                    <option value="1.25">1.25</option>
+                                                    <option value="1.32">1.32</option>
+                                                    <option value="1.42">1.42</option>
+                                                    <option value="1.53">1.53</option>
+                                                    <option value="1.63">1.63</option>
+                                                    <option value="1.80">1.80</option>
+                                                    <option value="2">2</option>
+                                                    <option value="2.2">2.2</option>
+                                                    <option value="2.5">2.5</option>
+                                                    <option value="2.85">2.85</option>
+                                                    <option value="3.3">3.3</option>
+                                                    <option value="4">4</option>
+                                                    <option value="5">5</option>
+                                                    <option value="6">6</option>
+                                                    <option value="7">7</option>
+                                                    <option value="8">8</option>
+                                                    <option value="10">10</option>
+                                                    <option value="__other__">سایر</option>
+                                                </select>
+                                                <input type="number" class="form-control d-none" id="width_custom" step="0.01" inputmode="decimal" placeholder="عرض را وارد کنید">
                                                 <label for="width">عرض</label>
-                                                <option value="1.1">1.1</option>
-                                                <option value="1.25">1.25</option>
-                                                <option value="1.32">1.32</option>
-                                                <option value="1.42">1.42</option>
-                                                <option value="1.53">1.53</option>
-                                                <option value="1.63">1.63</option>
-                                                <option value="1.80">1.80</option>
-                                                <option value="2">2</option>
-                                                <option value="2.2">2.2</option>
-                                                <option value="2.5">2.5</option>
-                                                <option value="2.85">2.85</option>
-                                                <option value="3.3">3.3</option>
-                                                <option value="4">4</option>
-                                                <option value="5">5</option>
-                                                <option value="6">6</option>
-                                                <option value="7">7</option>
-                                                <option value="8">8</option>
-                                                <option value="10">10</option>
-                                                </select>
                                             </div>
                                         </div>
                                         <div class="col-md-3">
                                             <div class="form-floating">
-                                                <select step="0.01" class="form-control" id="height" name="height">
+                                                <select class="form-select" id="height" name="height">
+                                                    <option value="3.5">3.5</option>
+                                                    <option value="4">4</option>
+                                                    <option value="5">5</option>
+                                                    <option value="6">6</option>
+                                                    <option value="7">7</option>
+                                                    <option value="8">8</option>
+                                                    <option value="__other__">سایر</option>
+                                                </select>
+                                                <input type="number" class="form-control d-none" id="height_custom" step="0.01" inputmode="decimal" placeholder="طول را وارد کنید">
                                                 <label for="height">طول</label>
-                                                <option value="3.5">3.5</option>
-                                                <option value="4">4</option>
-                                                <option value="5">5</option>
-                                                <option value="6">6</option>
-                                                <option value="7">7</option>
-                                                <option value="8">8</option>
-                                                </select>
                                             </div>
                                         </div>
                                         <div class="col-md-3">
                                             <div class="form-floating">
-                                                <input type="number" class="form-control form-control-sm cut-field " id="fabric_cut" name="fabric_cut" id="fabric_cut" readonly>
-                                                <label for="fabric_cut">برش پارچه</label>
+                                                <input type="number" class="form-control cut-field" id="fabric_cut" name="fabric_cut" readonly>
+                                                <label for="fabric_cut">برش</label>
                                             </div>
                                         </div>
                                     </div>

@@ -1,5 +1,6 @@
 import { setupSizingTable } from './sizing.js';
 import { setupRollSwitch } from './roll.js';
+import { setupCustomNumericSelect } from './customNumericSelect.js';
 
 document.addEventListener('DOMContentLoaded', function() {
     // Add file row functionality for create order modal
@@ -140,9 +141,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // JalaliDatePicker will be automatically initialized for all inputs with data-jdp attribute
 
-    // Calculate cut functionality
+    // Calculate cut functionality (the existing formula remains unchanged).
     function calculateCut() {
-        const height = parseFloat(document.getElementById('height').value) || 0;
+        const heightSelect = document.getElementById('height');
+        const heightValue = heightSelect.value === '__other__'
+            ? document.getElementById('height_custom').value
+            : heightSelect.value;
+        const height = parseFloat(heightValue) || 0;
         const cut = height + 1.6;
         document.getElementById('fabric_cut').value = cut.toFixed(2);
     }
@@ -308,9 +313,16 @@ export function initAddOrder() {
 
     // JalaliDatePicker will be automatically initialized for all inputs with data-jdp attribute
 
-    // Calculate cut functionality
+    // Custom numeric values for the first three design fields.
+    const dimensionInputs = {
+        density: setupCustomNumericSelect({ selectId: 'fabric_density', inputId: 'fabric_density_custom', fieldName: 'fabric_density' }),
+        width: setupCustomNumericSelect({ selectId: 'width', inputId: 'width_custom', fieldName: 'width' }),
+        height: setupCustomNumericSelect({ selectId: 'height', inputId: 'height_custom', fieldName: 'height' }),
+    };
+
+    // Calculate cut functionality (the existing formula remains unchanged).
     function calculateCut() {
-        const height = parseFloat(document.getElementById('height').value) || 0;
+        const height = parseFloat(dimensionInputs.height?.getValue() ?? document.getElementById('height').value) || 0;
         const cut = height + 1.6;
         document.getElementById('fabric_cut').value = cut.toFixed(2);
     }
@@ -365,6 +377,12 @@ setupCustomerPhotoUpload();
     });
     if (roll && createModalEl) {
         createModalEl.addEventListener('hidden.bs.modal', () => roll.reset());
+    }
+    if (createModalEl) {
+        createModalEl.addEventListener('hidden.bs.modal', () => {
+            Object.values(dimensionInputs).forEach(control => control?.reset());
+            calculateCut();
+        });
     }
 }
 

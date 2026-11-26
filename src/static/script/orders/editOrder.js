@@ -1,6 +1,7 @@
 import { showAlert } from '../utils/alert.js';
 import { setupSizingTable } from './sizing.js';
 import { setupRollSwitch } from './roll.js';
+import { setupCustomNumericSelect } from './customNumericSelect.js';
 
 
 
@@ -15,6 +16,12 @@ export function initEditOrder() {
         checkboxId: 'editIsRoll',
         detailsId: 'editRollDetails',
     });
+
+    const dimensionInputs = {
+        density: setupCustomNumericSelect({ selectId: 'edit_fabric_density', inputId: 'edit_fabric_density_custom', fieldName: 'fabric_density' }),
+        width: setupCustomNumericSelect({ selectId: 'edit_width', inputId: 'edit_width_custom', fieldName: 'width' }),
+        height: setupCustomNumericSelect({ selectId: 'edit_height', inputId: 'edit_height_custom', fieldName: 'height' }),
+    };
 
     const sizing = setupSizingTable({
         checkboxId: 'editHasSizing',
@@ -48,10 +55,10 @@ export function initEditOrder() {
                     document.getElementById('edit_form_number').value = order.form_number || '';
                     document.getElementById('edit_customer_name').value = order.customer_name || '';
                     document.getElementById('edit_sketch_name').value = order.sketch_name || '';
-                    document.getElementById('edit_fabric_density').value = order.fabric_density || '';
+                    dimensionInputs.density?.setValue(order.fabric_density);
                     document.getElementById('edit_fabric_cut').value = order.fabric_cut || '';
-                    document.getElementById('edit_width').value = order.width || '';
-                    document.getElementById('edit_height').value = order.height || '';
+                    dimensionInputs.width?.setValue(order.width);
+                    dimensionInputs.height?.setValue(order.height);
                     ['edit_fabric_density', 'edit_width', 'edit_height'].forEach((id) => {
                         document.getElementById(id).dispatchEvent(new Event('change'));
                     });
@@ -193,6 +200,7 @@ export function initEditOrder() {
     document.getElementById('editOrderModal').addEventListener('hidden.bs.modal', function () {
         currentOrderId = null;
         editForm.reset();
+        Object.values(dimensionInputs).forEach(control => control?.reset());
         if (sizing) sizing.reset();
         if (roll) roll.reset();
         const picker = document.getElementById('editCustomerPhotoPicker');
