@@ -85,6 +85,18 @@ document.querySelectorAll('.preview-btn').forEach(btn => {
                 } else {
                     valuesHtml = `<div class="alert alert-secondary">مقداری ثبت نشده</div>`;
                 }
+                // Sizing table
+                const escapeHtml = (v) => String(v ?? '-')
+                    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+                let sizingHtml = '';
+                if (order.has_sizing && Array.isArray(order.sizes) && order.sizes.length > 0) {
+                    sizingHtml = `<table class="table table-bordered table-sm text-center align-middle mb-0">
+                        <thead class="table-light"><tr><th>سایزبندی</th><th>تعداد</th></tr></thead>
+                        <tbody>` +
+                        order.sizes.map(size => `<tr><td>${escapeHtml(size.size_label)}</td><td>${escapeHtml(size.quantity)}</td></tr>`).join('') +
+                        `</tbody></table>`;
+                }
                 previewContent.innerHTML = `
                     <h5 class="mb-2">${order.form_number ?? '-'}</h5>
                     <span class="badge bg-info mb-2">${order.status ?? '-'}</span>
@@ -129,6 +141,7 @@ document.querySelectorAll('.preview-btn').forEach(btn => {
                     <div class="mb-2"><strong>یادداشت کارخانه:</strong> <div>${order.factory_notes ?? '-'}</div></div>
                     <div class="mb-2"><strong>یادداشت مشتری به دفتر:</strong> <div>${order.customer_note_to_office ?? '-'}</div></div>
                     <div class="mb-2"><strong>مقادیر:</strong> ${valuesHtml}</div>
+                    ${sizingHtml ? `<div class="mb-2"><strong>سایزبندی:</strong> ${sizingHtml}</div>` : ''}
                     <div class="mb-2"><strong>فایل‌ها:</strong> ${filesHtml}</div>
                     <div class="mb-2"><strong>تصاویر:</strong> ${imagesHtml}</div>
                 `;

@@ -68,6 +68,7 @@ class Order(db.Model):
     customer_note_to_office = db.Column(db.Text)
     production_duration = db.Column(db.String(256), nullable=True)
     invoiced = db.Column(db.Boolean, default=False)
+    has_sizing = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
 
 
     created_by_user = db.relationship('User', backref='orders_created')
@@ -82,6 +83,8 @@ class Order(db.Model):
 
     values = db.relationship('OrderValue', back_populates='order', lazy=True, cascade='all, delete-orphan')
     files = db.relationship('OrderFile', back_populates='order', lazy=True, cascade='all, delete-orphan')
+    sizes = db.relationship('OrderSize', back_populates='order', lazy=True,
+                            cascade='all, delete-orphan', order_by='OrderSize.position')
 
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -131,6 +134,8 @@ class Order(db.Model):
             "invoiced": self.invoiced,
             "values": values_list,
             "order_files": [f.to_dict() for f in self.files] if self.files else [],
+            "has_sizing": bool(self.has_sizing),
+            "sizes": [s.to_dict() for s in self.sizes] if self.has_sizing else [],
         }
 
 
@@ -175,3 +180,24 @@ class OrderValue(db.Model):
             'value': self.value,
         }
     
+
+class OrderSize(db.Model):
+    """One row of the optional sizing table of an order (size label + quantity)."""
+    __tablename__ = 'order_sizes'
+
+    id = db.Column(db.Integer, primary_key=True)
+    order_id = db.Column(db.Integer, db.ForeignKey('orders.id'), nullable=False, index=True)
+    position = db.Column(db.Integer, nullable=False, default=0)
+    size_label = db.Column(db.String(100), nullable=True)
+    quantity = db.Column(db.Integer, nullable=True)
+
+    order = db.relationship('Order', back_populates='sizes')
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'order_id': self.order_id,
+            'position': self.position,
+            'size_label': self.size_label,
+            'quantity': self.quantity,
+        }

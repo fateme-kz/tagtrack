@@ -1,4 +1,5 @@
 import { showAlert } from '../utils/alert.js';
+import { setupSizingTable } from './sizing.js';
 
 
 
@@ -6,6 +7,16 @@ export function initEditOrder() {
     const editModal = new bootstrap.Modal(document.getElementById('editOrderModal'));
     const editForm = document.getElementById('editOrderForm');
     let currentOrderId = null;
+
+    // Optional sizing table (checkbox + size/quantity rows)
+    const sizing = setupSizingTable({
+        checkboxId: 'editHasSizing',
+        wrapperId: 'editSizingWrapper',
+        bodyId: 'editSizingBody',
+        addBtnId: 'editAddSizeRowBtn',
+        labelName: 'edit-size_labels[]',
+        quantityName: 'edit-size_quantities[]',
+    });
 
     // Handle edit button click
     document.querySelectorAll('.edit-order-btn').forEach(button => {
@@ -79,6 +90,8 @@ export function initEditOrder() {
                             }
                         }
                     }
+                    // Populate the sizing table
+                    if (sizing) sizing.load(order.has_sizing, order.sizes);
                     if (order.created_at) {
                         // Convert to Persian date format for display
                         document.getElementById('edit_created_at').value = convertToJalali(order.created_at.split('T')[0]);
@@ -171,6 +184,7 @@ export function initEditOrder() {
     document.getElementById('editOrderModal').addEventListener('hidden.bs.modal', function () {
         currentOrderId = null;
         editForm.reset();
+        if (sizing) sizing.reset();
         const picker = document.getElementById('editCustomerPhotoPicker');
         if (picker) picker.value = '';
         const previewContainer = document.getElementById('editImagePreviewContainer');

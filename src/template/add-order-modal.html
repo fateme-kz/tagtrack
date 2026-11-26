@@ -98,6 +98,29 @@
                                     <input type="file" id="orderImages" name="images" class="d-none" accept="image/*" multiple>
                                     <div id="imagePreviewContainer" class="d-flex flex-wrap gap-2 mt-3"></div>
                                 </div>
+                                <div class="col-12">
+                                    <div class="form-check form-switch">
+                                        <input class="form-check-input" type="checkbox" id="createHasSizing" name="has_sizing" value="1">
+                                        <label class="form-check-label fw-bold" for="createHasSizing">سایزبندی دارد؟</label>
+                                    </div>
+                                    <div id="createSizingWrapper" class="d-none mt-3">
+                                        <div class="table-responsive">
+                                            <table class="table table-bordered table-sm align-middle text-center mb-2">
+                                                <thead class="table-light">
+                                                    <tr>
+                                                        <th>سایزبندی</th>
+                                                        <th>تعداد</th>
+                                                        <th></th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="createSizingBody"></tbody>
+                                            </table>
+                                        </div>
+                                        <button type="button" class="btn btn-outline-primary btn-sm" id="createAddSizeRowBtn">
+                                            <i class="fas fa-plus me-1"></i>افزودن ردیف
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 

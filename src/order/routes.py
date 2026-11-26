@@ -83,6 +83,8 @@ def create_order():
                     form_data['values[]'] = request.form.getlist('values[]')
                     form_data['order_files[]'] = request.form.getlist('order_files[]')
                     form_data['file_display_names[]'] = request.form.getlist('file_display_names[]')
+                    form_data['size_labels[]'] = request.form.getlist('size_labels[]')
+                    form_data['size_quantities[]'] = request.form.getlist('size_quantities[]')
                     print("Parsed form data:", form_data)
                 except Exception as e:
                     print("Error parsing form data:", str(e))
@@ -215,6 +217,10 @@ def update_order(id):
             form_data['existing_file_ids[]'] = request.form.getlist('existing_file_ids[]')
             form_data['edit-values[]'] = request.form.getlist('edit-values[]')
             form_data['edit-file_names[]'] = request.form.getlist('edit-file_names[]')
+            # Sizing table: an unchecked checkbox is not sent, so always report its state
+            form_data['edit-has_sizing'] = '1' if request.form.get('edit-has_sizing') else '0'
+            form_data['edit-size_labels[]'] = request.form.getlist('edit-size_labels[]')
+            form_data['edit-size_quantities[]'] = request.form.getlist('edit-size_quantities[]')
         files = request.files if not request.is_json else None
         success, response = update_order_id(id, form_data, files)
         

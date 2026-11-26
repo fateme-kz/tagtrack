@@ -1,3 +1,5 @@
+import { setupSizingTable } from './sizing.js';
+
 document.addEventListener('DOMContentLoaded', function() {
     // Add file row functionality for create order modal
     const addFileRowBtn = document.getElementById('addFileRowBtn');
@@ -340,6 +342,20 @@ setupDropdown("laminationDropdown", "lamination_type");
 setupDropdown("editLaminationDropdown", "edit_lamination_type");
 
 setupCustomerPhotoUpload();
+
+    // Optional sizing table (checkbox + size/quantity rows)
+    const sizing = setupSizingTable({
+        checkboxId: 'createHasSizing',
+        wrapperId: 'createSizingWrapper',
+        bodyId: 'createSizingBody',
+        addBtnId: 'createAddSizeRowBtn',
+        labelName: 'size_labels[]',
+        quantityName: 'size_quantities[]',
+    });
+    const createModalEl = document.getElementById('createOrderModal');
+    if (sizing && createModalEl) {
+        createModalEl.addEventListener('hidden.bs.modal', () => sizing.reset());
+    }
 }
 
 function setupCustomerPhotoUpload() {

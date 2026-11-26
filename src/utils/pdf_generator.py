@@ -352,7 +352,38 @@ def generate_page_one_content(order, machine_data):
         ('TOPPADDING', (0,0), (-1,-1), 4),
         ('DIRECTION', (0,0), (-1,-1), 'RTL'),
     ]))
-    story.append(qty_table)
+    # Optional sizing table (سایزبندی): shown beside the quantity box when the order has one
+    sizing_rows = list(order.sizes) if order.has_sizing else []
+    if sizing_rows:
+        sizing_data = [[format_persian_text("سایزبندی"), format_persian_text("تعداد")]]
+        for size in sizing_rows:
+            sizing_data.append([
+                format_persian_text(size.size_label or '-'),
+                str(size.quantity) if size.quantity is not None else '-'
+            ])
+        sizing_table = Table(sizing_data, colWidths=[4*cm, 2.5*cm])
+        sizing_table.setStyle(TableStyle([
+            ('FONTNAME', (0,0), (-1,-1), 'Vazir'),
+            ('FONTSIZE', (0,0), (-1,-1), 9),
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'),
+            ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
+            ('BOX', (0,0), (-1,-1), 0.5, black),
+            ('GRID', (0,0), (-1,-1), 0.5, black),
+            ('BACKGROUND', (0,0), (-1,0), grey),
+            ('TEXTCOLOR', (0,0), (-1,0), white),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 2),
+            ('TOPPADDING', (0,0), (-1,-1), 2),
+            ('DIRECTION', (0,0), (-1,-1), 'RTL'),
+        ]))
+        qty_and_sizing = Table([[sizing_table, qty_table]], colWidths=[9*cm, 7*cm])
+        qty_and_sizing.setStyle(TableStyle([
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),
+            ('LEFTPADDING', (0,0), (-1,-1), 0),
+            ('RIGHTPADDING', (0,0), (-1,-1), 0),
+        ]))
+        story.append(qty_and_sizing)
+    else:
+        story.append(qty_table)
     story.append(Spacer(1, 12))
     # 5. Customer-Note Textarea
     # Title above (right aligned): توضیحات مشتری به دفتر

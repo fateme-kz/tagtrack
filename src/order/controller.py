@@ -1,5 +1,5 @@
 from src import db
-from src.order.models import Order, OrderImage, OrderValue , OrderFile
+from src.order.models import Order, OrderImage, OrderValue , OrderFile, OrderSize
 from src.production.models import JobMetric, Machine, ProductionStepLog
 from flask_login import current_user
 from datetime import datetime, date
@@ -45,6 +45,64 @@ def _parse_manual_form_number(raw) -> Tuple[bool, Any]:
     if form_number < 1:
         return False, {"error": "شماره فرم باید بزرگ‌تر از صفر باشد"}
     return True, form_number
+
+
+def _as_list(value) -> List[Any]:
+    """Normalize a form value (None, a single value or a list) to a list."""
+    if value is None:
+        return []
+    if isinstance(value, (list, tuple)):
+        return list(value)
+    return [value]
+
+
+def _is_checked(value) -> bool:
+    """True for the usual checkbox / JSON truthy values."""
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() in ('1', 'true', 'on', 'yes')
+
+
+def _parse_size_rows(labels, quantities) -> Tuple[bool, Any]:
+    """
+    Turn the parallel size_label / quantity lists into [(label, quantity), ...].
+    Completely empty rows are skipped. Returns (ok, rows) or (False, {"error": ...}).
+    """
+    labels = _as_list(labels)
+    quantities = _as_list(quantities)
+    max_len = max(len(labels), len(quantities))
+    labels += [""] * (max_len - len(labels))
+    quantities += [""] * (max_len - len(quantities))
+
+    rows = []
+    for label, qty in zip(labels, quantities):
+        label = "" if label is None else str(label).strip()
+        qty = "" if qty is None else str(qty).strip()
+        if not label and not qty:
+            continue
+        if len(label) > 100:
+            return False, {"error": "نام سایز نباید بیشتر از ۱۰۰ کاراکتر باشد"}
+        qty_value = None
+        if qty:
+            try:
+                qty_value = int(qty)
+            except ValueError:
+                return False, {"error": "تعداد در جدول سایزبندی باید عدد صحیح باشد"}
+            if qty_value < 0:
+                return False, {"error": "تعداد در جدول سایزبندی نمی‌تواند منفی باشد"}
+        rows.append((label or None, qty_value))
+    return True, rows
+
+
+def _replace_order_sizes(order: Order, has_sizing: bool, rows) -> None:
+    """Store the sizing flag and replace all saved size rows of the order."""
+    order.sizes.clear()
+    if has_sizing and rows:
+        order.has_sizing = True
+        for position, (label, qty) in enumerate(rows, 1):
+            order.sizes.append(OrderSize(position=position, size_label=label, quantity=qty))
+    else:
+        order.has_sizing = False
 
 def add_order(form_data: Dict[str, Any], files=None) -> Tuple[bool, Dict[str, Any]]:
     try:
@@ -96,6 +154,15 @@ def add_order(form_data: Dict[str, Any], files=None) -> Tuple[bool, Dict[str, An
         except ValueError as e:
             return False, {"error": f"Invalid numeric value: {str(e)}"}
 
+        # Optional sizing table (size label + quantity rows)
+        has_sizing = _is_checked(form_data.get('has_sizing'))
+        size_rows = []
+        if has_sizing:
+            ok, parsed = _parse_size_rows(form_data.get('size_labels[]'), form_data.get('size_quantities[]'))
+            if not ok:
+                return False, parsed
+            size_rows = parsed
+
         created_at = None
         if form_data.get('created_at'):
             created_date = parse_date_input(form_data['created_at'])
@@ -135,6 +202,9 @@ def add_order(form_data: Dict[str, Any], files=None) -> Tuple[bool, Dict[str, An
         # Add to database
         db.session.add(new_order)
         db.session.flush()
+
+        # --- Save sizing rows ---
+        _replace_order_sizes(new_order, has_sizing, size_rows)
 
         # --- Save Order Values ---
         values = form_data.get('values[]') or form_data.get('values')
@@ -290,6 +360,8 @@ def update_order_id(order_id: int, form_data: Dict[str, Any], files=None) -> Tup
         
         # Update fields from form_data
         for key, value in form_data.items():
+            if key in ('has_sizing', 'sizes'):
+                continue  # handled separately below
             if hasattr(order, key):
                 if key == 'created_at' and value:
                     # Parse date (supports both Jalali and Gregorian formats)
@@ -334,6 +406,29 @@ def update_order_id(order_id: int, form_data: Dict[str, Any], files=None) -> Tup
                     order_value.value = value
                 else:
                     db.session.add(OrderValue(order_id=order.id, value_index=idx, value=value))
+
+        # --- Update the optional sizing table ---
+        # Form edits send 'edit-has_sizing' (+ lists); JSON callers may send 'has_sizing' and 'sizes'.
+        if 'edit-has_sizing' in form_data:
+            has_sizing = _is_checked(form_data.get('edit-has_sizing'))
+            labels = form_data.get('edit-size_labels[]')
+            quantities = form_data.get('edit-size_quantities[]')
+        elif 'has_sizing' in form_data:
+            has_sizing = _is_checked(form_data.get('has_sizing'))
+            json_sizes = form_data.get('sizes') or []
+            labels = [item.get('size_label') for item in json_sizes if isinstance(item, dict)]
+            quantities = [item.get('quantity') for item in json_sizes if isinstance(item, dict)]
+        else:
+            has_sizing = None  # sizing not part of this update, keep what is saved
+        if has_sizing is not None:
+            size_rows = []
+            if has_sizing:
+                ok, parsed = _parse_size_rows(labels, quantities)
+                if not ok:
+                    db.session.rollback()
+                    return False, parsed
+                size_rows = parsed
+            _replace_order_sizes(order, has_sizing, size_rows)
 
         # Normalize file lists properly
         if hasattr(form_data, 'getlist'):
@@ -443,6 +538,16 @@ def duplicate_order(order_id):
                 value_index=val.value_index,
                 value=val.value
             ))
+
+        # Copy sizing table
+        if orig_order_obj.has_sizing:
+            new_order.has_sizing = True
+            for size in orig_order_obj.sizes:
+                new_order.sizes.append(OrderSize(
+                    position=size.position,
+                    size_label=size.size_label,
+                    quantity=size.quantity
+                ))
 
         # Step 4: Copy OrderFiles
         for file in orig_order_obj.files:

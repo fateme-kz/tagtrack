@@ -70,6 +70,24 @@ export function initOrderDetails() {
                     document.getElementById('detail-exit-from-factory-date').textContent = convertToJalali(order.exit_from_factory_date);
                     document.getElementById('detail-created-at').textContent = order.created_at ? convertToJalali(order.created_at) : '';
                     setTextContent('detail-created-by-username', order.created_by_username);
+                    // Sizing table (only for orders that have sizing)
+                    const sizingSection = document.getElementById('detail-sizing-section');
+                    const sizingBody = document.getElementById('detail-sizing-body');
+                    if (sizingSection && sizingBody) {
+                        sizingBody.innerHTML = '';
+                        const sizes = order.has_sizing ? (order.sizes || []) : [];
+                        sizes.forEach(size => {
+                            const row = document.createElement('tr');
+                            const labelCell = document.createElement('td');
+                            labelCell.textContent = size.size_label || '-';
+                            const qtyCell = document.createElement('td');
+                            qtyCell.textContent = size.quantity ?? '-';
+                            row.appendChild(labelCell);
+                            row.appendChild(qtyCell);
+                            sizingBody.appendChild(row);
+                        });
+                        sizingSection.classList.toggle('d-none', sizes.length === 0);
+                    }
                     // Handle images display
                     const imagesContainer = document.getElementById('detail-images-container');
                     const noImagesMessage = document.getElementById('detail-no-images-message');
