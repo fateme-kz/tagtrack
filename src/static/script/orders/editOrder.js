@@ -1,5 +1,4 @@
 import { showAlert } from '../utils/alert.js';
-import { previewEditImage } from './imagePreview.js';
 
 
 
@@ -7,7 +6,6 @@ export function initEditOrder() {
     const editModal = new bootstrap.Modal(document.getElementById('editOrderModal'));
     const editForm = document.getElementById('editOrderForm');
     let currentOrderId = null;
-    let editSelectedImages = [];
 
     // Handle edit button click
     document.querySelectorAll('.edit-order-btn').forEach(button => {
@@ -36,6 +34,9 @@ export function initEditOrder() {
                     document.getElementById('edit_fabric_cut').value = order.fabric_cut || '';
                     document.getElementById('edit_width').value = order.width || '';
                     document.getElementById('edit_height').value = order.height || '';
+                    ['edit_fabric_density', 'edit_width', 'edit_height'].forEach((id) => {
+                        document.getElementById(id).dispatchEvent(new Event('change'));
+                    });
                     document.getElementById('edit_quantity').value = order.quantity || '';
                     document.getElementById('edit_total_length_meters').value = order.total_length_meters || '';
                     document.getElementById('edit_fusing_type').value = order.fusing_type || '';
@@ -85,36 +86,7 @@ export function initEditOrder() {
                         document.getElementById('edit_created_at').value = '';
                     }
                     document.getElementById('editOrderForm').dataset.orderId = currentOrderId;
-                    const container = document.getElementById('edit-order-images-container');
-                    const noImagesMessage = document.getElementById('edit-no-images-message');
-                    if (container && noImagesMessage) {
-                        if (order.images && order.images.length > 0) {
-                            noImagesMessage.style.display = 'none';
-                            const imageHtml = order.images.map(image => `
-                                <div class="col-md-4 col-sm-6" data-image-id="${image.id}">
-                                    <div class="card h-100">
-                                        <img src="/orders/images/${image.id}" 
-                                             class="card-img-top" 
-                                             alt="${image.original_filename}"
-                                             style="height: 200px; object-fit: cover; cursor: pointer;"
-                                             onclick="window.previewEditImage('${image.id}', '${image.original_filename}')">
-                                        <div class="card-body p-2">
-                                            <div class="d-flex justify-content-between align-items-center">
-                                                <small class="text-muted text-truncate">${image.original_filename}</small>
-                                                <button class="btn btn-sm btn-danger" onclick="window.deleteEditImage(${image.id})">
-                                                    <i class="fas fa-trash"></i>
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            `).join('');
-                            container.innerHTML = imageHtml;
-                        } else {
-                            noImagesMessage.style.display = 'block';
-                            container.innerHTML = '';
-                        }
-                    }
+                    renderCustomerPhotos(order.images);
                     editForm.action = `/orders/${currentOrderId}`;
                     editModal.show();
                 })
@@ -199,153 +171,95 @@ export function initEditOrder() {
     document.getElementById('editOrderModal').addEventListener('hidden.bs.modal', function () {
         currentOrderId = null;
         editForm.reset();
-        editSelectedImages = [];
-        const editOrderImages = document.getElementById('editOrderImages');
-        if (editOrderImages) editOrderImages.value = '';
+        const picker = document.getElementById('editCustomerPhotoPicker');
+        if (picker) picker.value = '';
         const previewContainer = document.getElementById('editImagePreviewContainer');
         if (previewContainer) previewContainer.innerHTML = '';
     });
 
-    // Image selection and preview logic
-    const editOrderImages = document.getElementById('editOrderImages');
-    if (editOrderImages) {
-        editOrderImages.addEventListener('change', function(e) {
-            const files = Array.from(e.target.files);
-            const previewContainer = document.getElementById('editImagePreviewContainer');
+    const uploadButton = document.getElementById('editUploadCustomerPhotoBtn');
+    const photoPicker = document.getElementById('editCustomerPhotoPicker');
+    if (uploadButton && photoPicker && uploadButton.dataset.bound !== '1') {
+        uploadButton.dataset.bound = '1';
+        uploadButton.addEventListener('click', function () {
+            photoPicker.click();
+        });
+        photoPicker.addEventListener('change', async function () {
             const orderId = document.getElementById('editOrderForm').dataset.orderId;
+            const files = Array.from(photoPicker.files || []);
+            photoPicker.value = '';
             if (!orderId) return;
-            files.forEach((file, index) => {
-                if (file.size > 10 * 1024 * 1024) {
-                    alert(`File ${file.name} is too large. Maximum size is 10MB.`);
-                    return;
-                }
+            for (const file of files) {
                 if (!file.type.startsWith('image/')) {
-                    alert(`File ${file.name} is not an image.`);
-                    return;
+                    alert('فقط فایل تصویری قابل آپلود است.');
+                    continue;
                 }
-                const reader = new FileReader();
-                reader.onload = function(e) {
-                    const col = document.createElement('div');
-                    col.className = 'col-md-3 col-sm-4 col-6';
-                    col.innerHTML = `
-                        <div class="card h-100">
-                            <img src="${e.target.result}" class="card-img-top" style="height: 150px; object-fit: cover;">
-                            <div class="card-body p-2">
-                                <small class="text-muted d-block text-truncate">${file.name}</small>
-                                <div class="d-flex justify-content-between align-items-center mt-2">
-                                    <button type="button" class="btn btn-sm btn-danger" onclick="window.removeEditImage(${index})">
-                                        <i class="fas fa-trash-alt"></i> Remove
-                                    </button>
-                                    <button type="button" class="btn btn-sm btn-primary" onclick="window.uploadEditImage(${index}, '${orderId}')">
-                                        <i class="fas fa-upload"></i> Upload
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    `;
-                    previewContainer.appendChild(col);
-                };
-                reader.readAsDataURL(file);
-                editSelectedImages.push(file);
-            });
+                if (file.size > 10 * 1024 * 1024) {
+                    alert('حجم هر عکس باید کمتر از ۱۰ مگابایت باشد.');
+                    continue;
+                }
+                const formData = new FormData();
+                formData.append('file', file);
+                try {
+                    const response = await fetch(`/orders/${orderId}/images`, {
+                        method: 'POST',
+                        body: formData
+                    });
+                    const data = await response.json();
+                    if (!response.ok) throw new Error(data.error || 'آپلود عکس ناموفق بود');
+                    appendCustomerThumb(data.image);
+                } catch (error) {
+                    showAlert('danger', error.message, document.querySelector('.container-fluid'));
+                }
+            }
         });
     }
 
-    // Remove image from edit selection
-    window.removeEditImage = function(index) {
-        editSelectedImages.splice(index, 1);
-        document.getElementById('editOrderImages').value = '';
-        const previewContainer = document.getElementById('editImagePreviewContainer');
-        previewContainer.innerHTML = '';
-        const orderId = document.getElementById('editOrderForm').dataset.orderId;
-        editSelectedImages.forEach((file, idx) => {
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                const col = document.createElement('div');
-                col.className = 'col-md-3 col-sm-4 col-6';
-                col.innerHTML = `
-                    <div class="card h-100">
-                        <img src="${e.target.result}" class="card-img-top" style="height: 150px; object-fit: cover;">
-                        <div class="card-body p-2">
-                            <small class="text-muted d-block text-truncate">${file.name}</small>
-                            <div class="d-flex justify-content-between align-items-center mt-2">
-                                <button type="button" class="btn btn-sm btn-danger" onclick="window.removeEditImage(${idx})">
-                                    <i class="fas fa-trash-alt"></i> Remove
-                                </button>
-                                <button type="button" class="btn btn-sm btn-primary" onclick="window.uploadEditImage(${idx}, '${orderId}')">
-                                    <i class="fas fa-upload"></i> Upload
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                `;
-                previewContainer.appendChild(col);
-            };
-            reader.readAsDataURL(file);
+    function renderCustomerPhotos(images) {
+        const preview = document.getElementById('editImagePreviewContainer');
+        if (!preview) return;
+        preview.innerHTML = '';
+        (images || []).forEach(appendCustomerThumb);
+    }
+
+    function appendCustomerThumb(image) {
+        const preview = document.getElementById('editImagePreviewContainer');
+        if (!preview || !image || !image.id) return;
+        const thumb = document.createElement('div');
+        thumb.className = 'customer-photo-thumb';
+        thumb.dataset.imageId = String(image.id);
+        const img = document.createElement('img');
+        img.src = `/orders/images/${image.id}`;
+        img.alt = image.original_filename || 'عکس مشتری';
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'photo-delete';
+        removeBtn.setAttribute('aria-label', 'حذف عکس');
+        removeBtn.innerHTML = '<i class="fas fa-trash"></i>';
+        removeBtn.addEventListener('click', function () {
+            deleteCustomerPhoto(image.id, thumb, removeBtn);
         });
-    };
+        thumb.appendChild(img);
+        thumb.appendChild(removeBtn);
+        preview.appendChild(thumb);
+    }
 
-    // Upload image
-    window.uploadEditImage = async function(index) {
-        const image = editSelectedImages[index];
-        if (!image) {
-            showAlert('danger', 'No image found. Please try again.', document.querySelector('.container-fluid'));
-            return;
-        }
-        const orderId = document.getElementById('editOrderForm').dataset.orderId;
-        if (!orderId) {
-            showAlert('danger', 'No order ID found. Please try again.', document.querySelector('.container-fluid'));
-            return;
-        }
-        const formData = new FormData();
-        formData.append('file', image);
-        try {
-            const response = await fetch(`/orders/${orderId}/images`, {
-                method: 'POST',
-                body: formData
-            });
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.error || 'Failed to upload image');
-            showAlert('success', 'Image uploaded successfully', document.querySelector('.container-fluid'));
-            // Optionally, refresh the image list or update UI
-            editSelectedImages.splice(index, 1);
-            window.removeEditImage(index);
-        } catch (error) {
-            showAlert('danger', error.message || 'Failed to upload image', document.querySelector('.container-fluid'));
-        }
-    };
-
-    // Delete image
-    window.deleteEditImage = function(imageId) {
-        if (!confirm('Are you sure you want to delete this image?')) return;
-        const imageCard = document.querySelector(`[data-image-id="${imageId}"]`);
-        if (!imageCard) return;
-        const deleteBtn = imageCard.querySelector('.btn-danger');
-        if (deleteBtn) {
-            deleteBtn.disabled = true;
-            deleteBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
-        }
+    function deleteCustomerPhoto(imageId, thumb, removeBtn) {
+        removeBtn.disabled = true;
         fetch(`/orders/images/${imageId}`, {
             method: 'DELETE',
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
-            }
+            headers: { 'Accept': 'application/json' }
         })
         .then(async response => {
             const data = await response.json();
-            if (!response.ok || data.success === false) throw new Error(data.error || data.message || 'Failed to delete image');
-            if (imageCard) imageCard.remove();
-            showAlert('success', data.message || 'Image deleted successfully!', document.querySelector('.container-fluid'));
+            if (!response.ok) throw new Error(data.error || data.message || 'حذف عکس ناموفق بود');
+            thumb.remove();
         })
         .catch(error => {
-            showAlert('danger', `Error deleting image: ${error.message}`, document.querySelector('.container-fluid'));
-            if (deleteBtn) {
-                deleteBtn.disabled = false;
-                deleteBtn.innerHTML = '<i class="fas fa-trash"></i>';
-            }
+            removeBtn.disabled = false;
+            showAlert('danger', error.message, document.querySelector('.container-fluid'));
         });
-    };
+    }
 
     function setDropdownValue(dropdownBtnId, hiddenInputId, value) {
         const btn = document.getElementById(dropdownBtnId);

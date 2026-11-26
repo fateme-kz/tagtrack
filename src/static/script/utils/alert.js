@@ -8,7 +8,7 @@ export function showAlert(type, message, container = null) {
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     `;
     if (!container) {
-        container = document.querySelector('#edit-images .card-body');
+        container = document.querySelector('.container-fluid');
     }
     if (container) {
         container.insertBefore(alertDiv, container.firstChild);

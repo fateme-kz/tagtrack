@@ -24,17 +24,27 @@ MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
 UPLOAD_FOLDER = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'static', 'uploads', 'orders')
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
-def _get_next_form_number_for_year() -> int:
-    current_year = datetime.now().year
-    start_of_year = datetime(current_year, 1, 1)
-    end_of_year = datetime(current_year, 12, 31, 23, 59, 59)
+def _get_next_form_number():
+    """
+    Next form number from the highest saved number.
+    None means the orders table is empty and the first number must be entered manually.
+    """
+    max_form_number = db.session.query(func.max(Order.form_number)).scalar()
+    if max_form_number is None:
+        return None
+    return int(max_form_number) + 1
 
-    # Query for the maximum form_number within the current year
-    max_form_number = db.session.query(func.max(Order.form_number)).filter(
-        Order.created_at.between(start_of_year, end_of_year)
-    ).scalar()
 
-    return (max_form_number or 0) + 1
+def _parse_manual_form_number(raw) -> Tuple[bool, Any]:
+    if raw is None or str(raw).strip() == "":
+        return False, {"error": "برای اولین سفارش، شماره فرم را وارد کنید"}
+    try:
+        form_number = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return False, {"error": "شماره فرم باید یک عدد صحیح باشد"}
+    if form_number < 1:
+        return False, {"error": "شماره فرم باید بزرگ‌تر از صفر باشد"}
+    return True, form_number
 
 def add_order(form_data: Dict[str, Any], files=None) -> Tuple[bool, Dict[str, Any]]:
     try:
@@ -52,8 +62,16 @@ def add_order(form_data: Dict[str, Any], files=None) -> Tuple[bool, Dict[str, An
         if not form_data.get('customer_name'):
             return False, {"error": "Customer name is required"}
 
-        # Auto-generate form_number with yearly reset (only when actually creating)
-        form_number = _get_next_form_number_for_year()
+        # First order in an empty table keeps the number the user typed.
+        # Later orders continue from the highest saved form number.
+        next_form_number = _get_next_form_number()
+        if next_form_number is None:
+            ok, parsed = _parse_manual_form_number(form_data.get('form_number'))
+            if not ok:
+                return False, parsed
+            form_number = parsed
+        else:
+            form_number = next_form_number
 
         # Parse dates if provided (supports both Jalali and Gregorian formats)
         delivery_date = parse_date_input(form_data.get('delivery_date'))
@@ -77,6 +95,13 @@ def add_order(form_data: Dict[str, Any], files=None) -> Tuple[bool, Dict[str, An
             total_length_meters = float(form_data['total_length_meters']) if form_data.get('total_length_meters') else None
         except ValueError as e:
             return False, {"error": f"Invalid numeric value: {str(e)}"}
+
+        created_at = None
+        if form_data.get('created_at'):
+            created_date = parse_date_input(form_data['created_at'])
+            if created_date is None:
+                return False, {"error": "Invalid created_at format. Use YYYY-MM-DD or YYYY/MM/DD format"}
+            created_at = datetime.combine(created_date, datetime.min.time())
 
         # Create new order
         new_order = Order(
@@ -104,6 +129,8 @@ def add_order(form_data: Dict[str, Any], files=None) -> Tuple[bool, Dict[str, An
             created_by=current_user.id,
             status=form_data.get('status', 'Pending'),  # Default status to 'Pending'
         )
+        if created_at is not None:
+            new_order.created_at = created_at
 
         # Add to database
         db.session.add(new_order)
@@ -374,7 +401,7 @@ def duplicate_order(order_id):
             return False, {"error": "Order not found"}
 
         original_order = response['order']
-        form_number = _get_next_form_number_for_year()  # Generate new form number
+        form_number = _get_next_form_number()
 
         # Step 2: Create new order with copied values
         new_order_data = {

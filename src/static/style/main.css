@@ -423,3 +423,36 @@ padding: 0px 10px;
 .values_table{
   height: 120px;
 }
+
+.customer-photo-thumb {
+    position: relative;
+    width: 110px;
+    height: 110px;
+}
+
+.customer-photo-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid #dee2e6;
+}
+
+.customer-photo-thumb .photo-delete {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.5);
+    color: #fff;
+    border: 0;
+    border-radius: 8px;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.customer-photo-thumb:hover .photo-delete,
+.customer-photo-thumb:focus-within .photo-delete {
+    opacity: 1;
+}

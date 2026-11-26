@@ -81,43 +81,47 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Populate form number and created date when modal opens
     $('#createOrderModal').on('show.bs.modal', function() {
-        // Get current timestamp for created_at
+        // Get current Jalali date for created_at
         const now = new Date();
-        const year = now.getFullYear();
-        const month = String(now.getMonth() + 1).padStart(2, '0');
-        const day = String(now.getDate()).padStart(2, '0');
-        const hours = String(now.getHours()).padStart(2, '0');
-        const minutes = String(now.getMinutes()).padStart(2, '0');
-        const datetimeString = `${year}-${month}-${day}T${hours}:${minutes}`;
+        document.getElementById('created_at').value = convertToJalali(now);
         
-        // Set the created_at field
-        document.getElementById('created_at').value = datetimeString;
-        
-        // Fetch preview form number from server
+        // Empty order table: user types the first number. Otherwise show the next automatic number.
+        const formNumberInput = document.getElementById('form_number');
+        const formNumberLabel = document.getElementById('form_number_label');
         fetch('/orders/next-form-number')
             .then(response => response.json())
             .then(data => {
-                if (data.success) {
-                    document.getElementById('form_number').value = data.next_form_number;
+                if (data.success && data.manual_required) {
+                    formNumberInput.disabled = false;
+                    formNumberInput.required = true;
+                    formNumberInput.value = '';
+                    if (formNumberLabel) formNumberLabel.textContent = 'شماره فرم (دستی)';
+                } else if (data.success) {
+                    formNumberInput.disabled = true;
+                    formNumberInput.required = false;
+                    formNumberInput.value = data.next_form_number;
+                    if (formNumberLabel) formNumberLabel.textContent = 'شماره فرم (خودکار)';
                 } else {
                     console.error('Failed to get next form number:', data.error);
-                    document.getElementById('form_number').value = '...';
+                    formNumberInput.disabled = false;
+                    formNumberInput.required = true;
+                    formNumberInput.value = '';
+                    if (formNumberLabel) formNumberLabel.textContent = 'شماره فرم';
                 }
             })
             .catch(error => {
                 console.error('Error fetching next form number:', error);
-                document.getElementById('form_number').value = '...';
+                formNumberInput.disabled = false;
+                formNumberInput.required = true;
+                formNumberInput.value = '';
+                if (formNumberLabel) formNumberLabel.textContent = 'شماره فرم';
             });
     });
 
     // Handle form submission to ensure form number is not sent and convert Jalali dates
     $('#createOrderForm').on('submit', function(e) {
-        // Remove the form_number from the form data since it should be generated server-side
-        const formNumberInput = document.getElementById('form_number');
-        if (formNumberInput) {
-            formNumberInput.disabled = true; // Disable to prevent it from being sent
-        }
-        
+        // A disabled form number is the automatic preview and is not submitted.
+        // An enabled field is the first manual number and must be sent.
         // Convert Jalali dates to Gregorian before submission
         const dateInputs = this.querySelectorAll('input[data-jdp]');
         dateInputs.forEach(input => {
@@ -245,43 +249,47 @@ export function initAddOrder() {
 
     // Populate form number and created date when modal opens
     $('#createOrderModal').on('show.bs.modal', function() {
-        // Get current timestamp for created_at
+        // Get current Jalali date for created_at
         const now = new Date();
-        const year = now.getFullYear();
-        const month = String(now.getMonth() + 1).padStart(2, '0');
-        const day = String(now.getDate()).padStart(2, '0');
-        const hours = String(now.getHours()).padStart(2, '0');
-        const minutes = String(now.getMinutes()).padStart(2, '0');
-        const datetimeString = `${year}-${month}-${day}T${hours}:${minutes}`;
+        document.getElementById('created_at').value = convertToJalali(now);
         
-        // Set the created_at field
-        document.getElementById('created_at').value = datetimeString;
-        
-        // Fetch preview form number from server
+        // Empty order table: user types the first number. Otherwise show the next automatic number.
+        const formNumberInput = document.getElementById('form_number');
+        const formNumberLabel = document.getElementById('form_number_label');
         fetch('/orders/next-form-number')
             .then(response => response.json())
             .then(data => {
-                if (data.success) {
-                    document.getElementById('form_number').value = data.next_form_number;
+                if (data.success && data.manual_required) {
+                    formNumberInput.disabled = false;
+                    formNumberInput.required = true;
+                    formNumberInput.value = '';
+                    if (formNumberLabel) formNumberLabel.textContent = 'شماره فرم (دستی)';
+                } else if (data.success) {
+                    formNumberInput.disabled = true;
+                    formNumberInput.required = false;
+                    formNumberInput.value = data.next_form_number;
+                    if (formNumberLabel) formNumberLabel.textContent = 'شماره فرم (خودکار)';
                 } else {
                     console.error('Failed to get next form number:', data.error);
-                    document.getElementById('form_number').value = '...';
+                    formNumberInput.disabled = false;
+                    formNumberInput.required = true;
+                    formNumberInput.value = '';
+                    if (formNumberLabel) formNumberLabel.textContent = 'شماره فرم';
                 }
             })
             .catch(error => {
                 console.error('Error fetching next form number:', error);
-                document.getElementById('form_number').value = '...';
+                formNumberInput.disabled = false;
+                formNumberInput.required = true;
+                formNumberInput.value = '';
+                if (formNumberLabel) formNumberLabel.textContent = 'شماره فرم';
             });
     });
 
     // Handle form submission to ensure form number is not sent and convert Jalali dates
     $('#createOrderForm').on('submit', function(e) {
-        // Remove the form_number from the form data since it should be generated server-side
-        const formNumberInput = document.getElementById('form_number');
-        if (formNumberInput) {
-            formNumberInput.disabled = true; // Disable to prevent it from being sent
-        }
-        
+        // A disabled form number is the automatic preview and is not submitted.
+        // An enabled field is the first manual number and must be sent.
         // Convert Jalali dates to Gregorian before submission
         const dateInputs = this.querySelectorAll('input[data-jdp]');
         dateInputs.forEach(input => {
@@ -330,4 +338,85 @@ setupDropdown("laminationDropdown", "lamination_type");
 
 // Usage for Edit Order Modal
 setupDropdown("editLaminationDropdown", "edit_lamination_type");
+
+setupCustomerPhotoUpload();
+}
+
+function setupCustomerPhotoUpload() {
+    const button = document.getElementById("uploadCustomerPhotoBtn");
+    const picker = document.getElementById("customerPhotoPicker");
+    const storedInput = document.getElementById("orderImages");
+    const preview = document.getElementById("imagePreviewContainer");
+    if (!button || !picker || !storedInput || !preview || button.dataset.bound === "1") return;
+    button.dataset.bound = "1";
+
+    const selectedPhotos = [];
+    const previewUrls = [];
+
+    function syncFiles() {
+        const data = new DataTransfer();
+        selectedPhotos.forEach((file) => data.items.add(file));
+        storedInput.files = data.files;
+    }
+
+    function renderPhotos() {
+        previewUrls.forEach((url) => URL.revokeObjectURL(url));
+        previewUrls.length = 0;
+        preview.innerHTML = "";
+        selectedPhotos.forEach((file, index) => {
+            const url = URL.createObjectURL(file);
+            previewUrls.push(url);
+            const thumb = document.createElement("div");
+            thumb.className = "customer-photo-thumb";
+            const img = document.createElement("img");
+            img.src = url;
+            img.alt = file.name;
+            const removeBtn = document.createElement("button");
+            removeBtn.type = "button";
+            removeBtn.className = "photo-delete";
+            removeBtn.setAttribute("aria-label", "حذف عکس");
+            removeBtn.innerHTML = '<i class="fas fa-trash"></i>';
+            removeBtn.addEventListener("click", function () {
+                selectedPhotos.splice(index, 1);
+                syncFiles();
+                renderPhotos();
+            });
+            thumb.appendChild(img);
+            thumb.appendChild(removeBtn);
+            preview.appendChild(thumb);
+        });
+    }
+
+    function clearPhotos() {
+        selectedPhotos.length = 0;
+        picker.value = "";
+        syncFiles();
+        renderPhotos();
+    }
+
+    button.addEventListener("click", function () {
+        picker.click();
+    });
+
+    picker.addEventListener("change", function () {
+        Array.from(picker.files || []).forEach((file) => {
+            if (!file.type.startsWith("image/")) {
+                alert("فقط فایل تصویری قابل آپلود است.");
+                return;
+            }
+            if (file.size > 10 * 1024 * 1024) {
+                alert("حجم هر عکس باید کمتر از ۱۰ مگابایت باشد.");
+                return;
+            }
+            selectedPhotos.push(file);
+        });
+        picker.value = "";
+        syncFiles();
+        renderPhotos();
+    });
+
+    const createModal = document.getElementById("createOrderModal");
+    if (createModal) {
+        createModal.addEventListener("hidden.bs.modal", clearPhotos);
+    }
 }

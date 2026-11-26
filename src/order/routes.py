@@ -4,7 +4,7 @@ from src.order.controller import (
     add_order, get_orders, get_order_by_id, delete_order_by_id,
     update_order_id, duplicate_order, generate_excel_report,
     upload_order_image, delete_order_image, get_order_images,
-    _get_next_form_number_for_year
+    _get_next_form_number
 )
 from flask import redirect, render_template, request, jsonify, flash, url_for, send_file, current_app
 from flask_login import login_required, current_user
@@ -141,9 +141,10 @@ def get_next_form_number():
     Get the next available form number for preview.
     """
     try:
-        next_number = _get_next_form_number_for_year()
+        next_number = _get_next_form_number()
         return jsonify({
             "success": True,
+            "manual_required": next_number is None,
             "next_form_number": next_number
         })
     except Exception as e:
