@@ -1,4 +1,5 @@
 import { setupSizingTable } from './sizing.js';
+import { setupRollSwitch } from './roll.js';
 
 document.addEventListener('DOMContentLoaded', function() {
     // Add file row functionality for create order modal
@@ -19,7 +20,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const nextTabBtn = document.getElementById('nextTab');
     const prevTabBtn = document.getElementById('prevTab');
     const tabButtons = document.querySelectorAll('#orderFormTabs .nav-link');
-    const tabPanes = document.querySelectorAll('.tab-pane');
+    const tabPanes = document.querySelectorAll('#orderFormTabContent .tab-pane');
     const progressBar = document.getElementById('formProgress');
 
     let currentTabIndex = 0;
@@ -187,7 +188,7 @@ export function initAddOrder() {
     const nextTabBtn = document.getElementById('nextTab');
     const prevTabBtn = document.getElementById('prevTab');
     const tabButtons = document.querySelectorAll('#orderFormTabs .nav-link');
-    const tabPanes = document.querySelectorAll('.tab-pane');
+    const tabPanes = document.querySelectorAll('#orderFormTabContent .tab-pane');
     const progressBar = document.getElementById('formProgress');
 
     let currentTabIndex = 0;
@@ -355,6 +356,15 @@ setupCustomerPhotoUpload();
     const createModalEl = document.getElementById('createOrderModal');
     if (sizing && createModalEl) {
         createModalEl.addEventListener('hidden.bs.modal', () => sizing.reset());
+    }
+
+    // Roll switch (default on). The print/finishing boxes show when it is switched off.
+    const roll = setupRollSwitch({
+        checkboxId: 'createIsRoll',
+        detailsId: 'createRollDetails',
+    });
+    if (roll && createModalEl) {
+        createModalEl.addEventListener('hidden.bs.modal', () => roll.reset());
     }
 }
 

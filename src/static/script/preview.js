@@ -117,14 +117,18 @@ document.querySelectorAll('.preview-btn').forEach(btn => {
                         <div class="col-6"><strong>تعداد:</strong> ${order.quantity ?? '-'}</div>
                         <div class="col-6"><strong>متر کل:</strong> ${order.total_length_meters ? order.total_length_meters + ' m' : '-'}</div>
                     </div>
+                    ${order.is_roll === false ? `
                     <div class="row mb-2">
-                        <div class="col-6"><strong>نوع لمینیشن:</strong> ${order.lamination_type ?? '-'}</div>
-                        <div class="col-6"><strong>نوع برش:</strong> ${order.cut_type ?? '-'}</div>
+                        <div class="col-6"><strong>نوع آهار:</strong> ${escapeHtml(order.label_type)}</div>
+                        <div class="col-6"><strong>نوع برش:</strong> ${escapeHtml(order.cut_type)}</div>
                     </div>
                     <div class="row mb-2">
-                        <div class="col-6"><strong>نوع لیبل:</strong> ${order.label_type ?? '-'}</div>
-                        <div class="col-6"><strong>نوع فیوزینگ:</strong> ${order.fusing_type ?? '-'}</div>
-                    </div>
+                        <div class="col-6"><strong>نوع پرس:</strong> ${escapeHtml(order.lamination_type)}</div>
+                        <div class="col-6"><strong>چسب:</strong> ${escapeHtml(order.fusing_type)}</div>
+                    </div>` : `
+                    <div class="row mb-2">
+                        <div class="col-12"><span class="badge bg-info">رول</span></div>
+                    </div>`}
                     <div class="row mb-2">
                         <div class="col-6"><strong>تاریخ تحویل:</strong> ${convertToJalali(order.delivery_date)}</div>
                         <div class="col-6"><strong>خروج از دفتر:</strong> ${convertToJalali(order.exit_from_office_date)}</div>

@@ -456,3 +456,23 @@ padding: 0px 10px;
 .customer-photo-thumb:focus-within .photo-delete {
     opacity: 1;
 }
+
+/* Order forms: the tab area keeps one size (content scrolls inside), so switching tabs,
+   turning on the sizing table or switching the roll switch never resizes the modal. */
+#orderFormTabContent,
+#editOrderFormTabContent {
+    height: 62vh;
+    min-height: 360px;
+    overflow-y: auto;
+}
+
+/* Sizing table: many rows scroll inside the table box instead of growing the tab */
+.sizing-scroll {
+    max-height: 220px;
+    overflow-y: auto;
+}
+.sizing-scroll thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+}

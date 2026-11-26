@@ -1,5 +1,6 @@
 import { showAlert } from '../utils/alert.js';
 import { setupSizingTable } from './sizing.js';
+import { setupRollSwitch } from './roll.js';
 
 
 
@@ -9,6 +10,12 @@ export function initEditOrder() {
     let currentOrderId = null;
 
     // Optional sizing table (checkbox + size/quantity rows)
+    // Roll switch (default on). The print/finishing boxes show when it is switched off.
+    const roll = setupRollSwitch({
+        checkboxId: 'editIsRoll',
+        detailsId: 'editRollDetails',
+    });
+
     const sizing = setupSizingTable({
         checkboxId: 'editHasSizing',
         wrapperId: 'editSizingWrapper',
@@ -90,6 +97,8 @@ export function initEditOrder() {
                             }
                         }
                     }
+                    // Roll switch (the four print boxes above are filled before this)
+                    if (roll) roll.load(order.is_roll);
                     // Populate the sizing table
                     if (sizing) sizing.load(order.has_sizing, order.sizes);
                     if (order.created_at) {
@@ -185,6 +194,7 @@ export function initEditOrder() {
         currentOrderId = null;
         editForm.reset();
         if (sizing) sizing.reset();
+        if (roll) roll.reset();
         const picker = document.getElementById('editCustomerPhotoPicker');
         if (picker) picker.value = '';
         const previewContainer = document.getElementById('editImagePreviewContainer');

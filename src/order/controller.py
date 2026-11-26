@@ -94,6 +94,20 @@ def _parse_size_rows(labels, quantities) -> Tuple[bool, Any]:
     return True, rows
 
 
+PRINT_FIELDS = ('fusing_type', 'lamination_type', 'cut_type', 'label_type')
+
+
+def _resolve_new_order_is_roll(form_data) -> bool:
+    """
+    Roll flag of a new order. The form always sends it. When a caller leaves it out
+    (API, duplicate), the order is a roll unless a print/finishing field was given.
+    """
+    raw = form_data.get('is_roll')
+    if raw is not None:
+        return _is_checked(raw)
+    return not any(form_data.get(field) for field in PRINT_FIELDS)
+
+
 def _replace_order_sizes(order: Order, has_sizing: bool, rows) -> None:
     """Store the sizing flag and replace all saved size rows of the order."""
     order.sizes.clear()
@@ -154,6 +168,8 @@ def add_order(form_data: Dict[str, Any], files=None) -> Tuple[bool, Dict[str, An
         except ValueError as e:
             return False, {"error": f"Invalid numeric value: {str(e)}"}
 
+        is_roll = _resolve_new_order_is_roll(form_data)
+
         # Optional sizing table (size label + quantity rows)
         has_sizing = _is_checked(form_data.get('has_sizing'))
         size_rows = []
@@ -189,10 +205,11 @@ def add_order(form_data: Dict[str, Any], files=None) -> Tuple[bool, Dict[str, An
             office_notes=form_data.get('office_notes'),
             factory_notes=form_data.get('factory_notes'),
             customer_note_to_office=form_data.get('customer_note_to_office'),
-            fusing_type=form_data.get('fusing_type'),
-            lamination_type=form_data.get('lamination_type'),
-            cut_type=form_data.get('cut_type'),
-            label_type=form_data.get('label_type'),
+            fusing_type=None if is_roll else form_data.get('fusing_type'),
+            lamination_type=None if is_roll else form_data.get('lamination_type'),
+            cut_type=None if is_roll else form_data.get('cut_type'),
+            label_type=None if is_roll else form_data.get('label_type'),
+            is_roll=is_roll,
             created_by=current_user.id,
             status=form_data.get('status', 'Pending'),  # Default status to 'Pending'
         )
@@ -360,7 +377,7 @@ def update_order_id(order_id: int, form_data: Dict[str, Any], files=None) -> Tup
         
         # Update fields from form_data
         for key, value in form_data.items():
-            if key in ('has_sizing', 'sizes'):
+            if key in ('has_sizing', 'sizes', 'is_roll'):
                 continue  # handled separately below
             if hasattr(order, key):
                 if key == 'created_at' and value:
@@ -386,6 +403,20 @@ def update_order_id(order_id: int, form_data: Dict[str, Any], files=None) -> Tup
             else:
                 print(f"Field {key} not found in Order model")
         
+        # --- Roll flag: a roll has no print/finishing details ---
+        # Form edits send 'edit-is_roll'; JSON callers may send 'is_roll'.
+        if 'edit-is_roll' in form_data:
+            is_roll = _is_checked(form_data.get('edit-is_roll'))
+        elif 'is_roll' in form_data:
+            is_roll = _is_checked(form_data.get('is_roll'))
+        else:
+            is_roll = None  # not part of this update, keep what is saved
+        if is_roll is not None:
+            order.is_roll = is_roll
+            if is_roll:
+                for field in PRINT_FIELDS:
+                    setattr(order, field, None)
+
         # --- PATCH-like update for Order Values ---
         values = (
             form_data.get('edit-values[]')
@@ -508,6 +539,7 @@ def duplicate_order(order_id):
             'height': original_order.get('height'),
             'quantity': original_order.get('quantity'),
             'total_length_meters': original_order.get('total_length_meters'),
+            'is_roll': original_order.get('is_roll', True),
             'fusing_type': original_order.get('fusing_type'),
             'lamination_type': original_order.get('lamination_type'),
             'cut_type': original_order.get('cut_type'),

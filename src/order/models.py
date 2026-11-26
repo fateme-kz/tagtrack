@@ -69,6 +69,8 @@ class Order(db.Model):
     production_duration = db.Column(db.String(256), nullable=True)
     invoiced = db.Column(db.Boolean, default=False)
     has_sizing = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    # True = the order is a roll (no finishing details); False = the print/finishing boxes apply
+    is_roll = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
 
 
     created_by_user = db.relationship('User', backref='orders_created')
@@ -135,6 +137,7 @@ class Order(db.Model):
             "values": values_list,
             "order_files": [f.to_dict() for f in self.files] if self.files else [],
             "has_sizing": bool(self.has_sizing),
+            "is_roll": bool(self.is_roll) if self.is_roll is not None else True,
             "sizes": [s.to_dict() for s in self.sizes] if self.has_sizing else [],
         }
 

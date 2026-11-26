@@ -70,6 +70,12 @@ export function initOrderDetails() {
                     document.getElementById('detail-exit-from-factory-date').textContent = convertToJalali(order.exit_from_factory_date);
                     document.getElementById('detail-created-at').textContent = order.created_at ? convertToJalali(order.created_at) : '';
                     setTextContent('detail-created-by-username', order.created_by_username);
+                    // Roll orders have no print/finishing details; other orders show the four boxes
+                    const isRoll = order.is_roll !== false;
+                    const rollBadge = document.getElementById('detail-roll-badge');
+                    const printFields = document.getElementById('detail-print-fields');
+                    if (rollBadge) rollBadge.classList.toggle('d-none', !isRoll);
+                    if (printFields) printFields.classList.toggle('d-none', isRoll);
                     // Sizing table (only for orders that have sizing)
                     const sizingSection = document.getElementById('detail-sizing-section');
                     const sizingBody = document.getElementById('detail-sizing-body');

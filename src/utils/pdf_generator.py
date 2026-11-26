@@ -492,6 +492,19 @@ def generate_page_one_content(order, machine_data):
     story.append(Paragraph(format_persian_text(f"توضیحات دفتر به کارخانه: {office_notes}"), office_notes_style))
     story.append(Spacer(1, 12))
 
+    # Roll orders have no print/finishing details: show a single line instead of the boxes
+    if order.is_roll is not False:
+        roll_style = ParagraphStyle(
+            'RollNote',
+            fontName='Vazir',
+            fontSize=12,
+            alignment=TA_RIGHT,
+            spaceAfter=6
+        )
+        story.append(Paragraph(format_persian_text("رول"), roll_style))
+        story.append(Spacer(1, 12))
+        return story
+
     # 8. چاپ و تکمیل (Print and Completion) Section
     # Section title
     completion_title_style = ParagraphStyle(
