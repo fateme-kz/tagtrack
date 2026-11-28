@@ -47,7 +47,6 @@ class Order(db.Model):
     quantity = db.Column(db.Integer)
     total_length_meters = db.Column(db.Float)
 
-    delivery_date = db.Column(db.Date, nullable=True)
     design_specification = db.Column(db.Text)
     office_notes = db.Column(db.Text)
     factory_notes = db.Column(db.Text)
@@ -68,6 +67,8 @@ class Order(db.Model):
     customer_note_to_office = db.Column(db.Text)
     production_duration = db.Column(db.String(256), nullable=True)
     invoiced = db.Column(db.Boolean, default=False)
+    # Priority orders are highlighted in the orders list (replaces the delivery date)
+    is_priority = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     has_sizing = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     # True = the order is a roll (no finishing details); False = the print/finishing boxes apply
     is_roll = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
@@ -109,7 +110,6 @@ class Order(db.Model):
             "height": self.height,
             "quantity": self.quantity,
             "total_length_meters": self.total_length_meters,
-            "delivery_date": self.delivery_date.isoformat() if self.delivery_date else None,
             "design_specification": self.design_specification,
             "office_notes": self.office_notes,
             "factory_notes": self.factory_notes,
@@ -136,6 +136,7 @@ class Order(db.Model):
             "invoiced": self.invoiced,
             "values": values_list,
             "order_files": [f.to_dict() for f in self.files] if self.files else [],
+            "is_priority": bool(self.is_priority),
             "has_sizing": bool(self.has_sizing),
             "is_roll": bool(self.is_roll) if self.is_roll is not None else True,
             "sizes": [s.to_dict() for s in self.sizes] if self.has_sizing else [],

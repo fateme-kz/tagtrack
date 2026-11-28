@@ -145,11 +145,6 @@ def add_order(form_data: Dict[str, Any], files=None) -> Tuple[bool, Dict[str, An
         else:
             form_number = next_form_number
 
-        # Parse dates if provided (supports both Jalali and Gregorian formats)
-        delivery_date = parse_date_input(form_data.get('delivery_date'))
-        if form_data.get('delivery_date') and delivery_date is None:
-            return False, {"error": "Invalid delivery date format. Use YYYY-MM-DD or YYYY/MM/DD format"}
-
         # Parse exit dates if provided (supports both Jalali and Gregorian formats)
         exit_from_office_date = parse_date_input(form_data.get('exit_from_office_date'))
         if form_data.get('exit_from_office_date') and exit_from_office_date is None:
@@ -196,7 +191,7 @@ def add_order(form_data: Dict[str, Any], files=None) -> Tuple[bool, Dict[str, An
             height=height,
             quantity=quantity,
             total_length_meters=total_length_meters,
-            delivery_date=delivery_date,
+            is_priority=_is_checked(form_data.get('is_priority')),
             exit_from_office_date=exit_from_office_date,
             exit_from_factory_date=exit_from_factory_date,
             sketch_name=form_data.get('sketch_name'),
@@ -377,7 +372,7 @@ def update_order_id(order_id: int, form_data: Dict[str, Any], files=None) -> Tup
         
         # Update fields from form_data
         for key, value in form_data.items():
-            if key in ('has_sizing', 'sizes', 'is_roll'):
+            if key in ('has_sizing', 'sizes', 'is_roll', 'is_priority', 'delivery_date'):
                 continue  # handled separately below
             if hasattr(order, key):
                 if key == 'created_at' and value:
@@ -387,12 +382,6 @@ def update_order_id(order_id: int, form_data: Dict[str, Any], files=None) -> Tup
                         return False, {"error": f"Invalid created_at format: {value}. Use YYYY-MM-DD or YYYY/MM/DD format"}
                     # Convert date to datetime for created_at field
                     value = datetime.combine(parsed_date, datetime.min.time())
-                elif key == 'delivery_date' and value:
-                    # Parse date (supports both Jalali and Gregorian formats)
-                    parsed_date = parse_date_input(value)
-                    if parsed_date is None:
-                        return False, {"error": f"Invalid delivery_date format: {value}. Use YYYY-MM-DD or YYYY/MM/DD format"}
-                    value = parsed_date
                 elif key in ['exit_from_office_date', 'exit_from_factory_date'] and value:
                     # Parse date (supports both Jalali and Gregorian formats)
                     parsed_date = parse_date_input(value)
@@ -403,6 +392,13 @@ def update_order_id(order_id: int, form_data: Dict[str, Any], files=None) -> Tup
             else:
                 print(f"Field {key} not found in Order model")
         
+        # --- Priority flag ---
+        # Form edits send 'edit-is_priority'; JSON callers may send 'is_priority'.
+        if 'edit-is_priority' in form_data:
+            order.is_priority = _is_checked(form_data.get('edit-is_priority'))
+        elif 'is_priority' in form_data:
+            order.is_priority = _is_checked(form_data.get('is_priority'))
+
         # --- Roll flag: a roll has no print/finishing details ---
         # Form edits send 'edit-is_roll'; JSON callers may send 'is_roll'.
         if 'edit-is_roll' in form_data:
@@ -544,7 +540,7 @@ def duplicate_order(order_id):
             'lamination_type': original_order.get('lamination_type'),
             'cut_type': original_order.get('cut_type'),
             'label_type': original_order.get('label_type'),
-            'delivery_date': original_order.get('delivery_date'),
+            'is_priority': original_order.get('is_priority', False),
             'exit_from_office_date': original_order.get('exit_from_office_date'),
             'exit_from_factory_date': original_order.get('exit_from_factory_date'),
             'sketch_name': original_order.get('sketch_name'),
@@ -648,7 +644,7 @@ def generate_excel_report(search: str = None, status: str = None) -> Tuple[bool,
             "متر کل",
             "خروج از دفتر",
             "خروج از کارخانه",
-            "تاریخ تحویل",
+            "اولویت",
             "آخرین بروزرسانی"
         ]
 
@@ -691,7 +687,7 @@ def generate_excel_report(search: str = None, status: str = None) -> Tuple[bool,
                 order.total_length_meters,
                 order.exit_from_office_date,
                 order.exit_from_factory_date,
-                order.delivery_date,
+                "بله" if order.is_priority else "خیر",
                 order.updated_at
             ]
 

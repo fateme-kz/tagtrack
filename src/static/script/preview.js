@@ -130,7 +130,7 @@ document.querySelectorAll('.preview-btn').forEach(btn => {
                         <div class="col-12"><span class="badge bg-info">رول</span></div>
                     </div>`}
                     <div class="row mb-2">
-                        <div class="col-6"><strong>تاریخ تحویل:</strong> ${convertToJalali(order.delivery_date)}</div>
+                        <div class="col-6"><strong>اولویت:</strong> ${order.is_priority ? '<span class="badge bg-danger">اولویت</span>' : '-'}</div>
                         <div class="col-6"><strong>خروج از دفتر:</strong> ${convertToJalali(order.exit_from_office_date)}</div>
                     </div>
                     <div class="row mb-2">

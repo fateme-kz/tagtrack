@@ -85,6 +85,7 @@ def create_order():
                     form_data['file_display_names[]'] = request.form.getlist('file_display_names[]')
                     # An unchecked checkbox is not sent, so always report the roll switch state
                     form_data['is_roll'] = '1' if request.form.get('is_roll') else '0'
+                    form_data['is_priority'] = '1' if request.form.get('is_priority') else '0'
                     form_data['size_labels[]'] = request.form.getlist('size_labels[]')
                     form_data['size_quantities[]'] = request.form.getlist('size_quantities[]')
                     print("Parsed form data:", form_data)
@@ -222,6 +223,7 @@ def update_order(id):
             # Sizing table: an unchecked checkbox is not sent, so always report its state
             form_data['edit-has_sizing'] = '1' if request.form.get('edit-has_sizing') else '0'
             form_data['edit-is_roll'] = '1' if request.form.get('edit-is_roll') else '0'
+            form_data['edit-is_priority'] = '1' if request.form.get('edit-is_priority') else '0'
             form_data['edit-size_labels[]'] = request.form.getlist('edit-size_labels[]')
             form_data['edit-size_quantities[]'] = request.form.getlist('edit-size_quantities[]')
         files = request.files if not request.is_json else None

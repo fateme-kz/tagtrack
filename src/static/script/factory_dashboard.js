@@ -112,7 +112,9 @@ document.addEventListener('DOMContentLoaded', function() {
         document.getElementById('modal-progress-bar').setAttribute('aria-valuenow', progressPercentage);
         
         document.getElementById('modal-started-date').textContent = formatDate(order.order_date);
-        document.getElementById('modal-est-completion-date').textContent = formatDate(order.delivery_date);
+        document.getElementById('modal-priority').innerHTML = order.is_priority
+            ? '<span class="badge bg-danger">اولویت</span>'
+            : '-';
         document.getElementById('modal-status-badge').textContent = order.status ? getStatusText(order.status) : 'جدید';
         document.getElementById('modal-status-badge').className = `badge bg-${getStatusBadgeClass(order.status || 'New')}`;
 

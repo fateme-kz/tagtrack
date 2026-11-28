@@ -155,15 +155,15 @@
                             <th>خروج از دفتر</th>
                             <th>خروج از کارخانه</th>
                             <th>وضعیت</th>
-                            <th>تاریخ تحویل</th>
                             <th>عملیات</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for order in orders %}
-                            <tr class="align-middle">
+                            <tr class="align-middle{% if order.is_priority %} table-danger priority-row{% endif %}">
                             <td data-label="فرم">
                                 <span class="btn btn-outline-primary">{{ order.form_number }}</span>
+                                {% if order.is_priority %}<span class="badge bg-danger ms-1" title="سفارش اولویت‌دار">اولویت</span>{% endif %}
                             </td>
                             <td data-label="تاریخ ثبت">
                                                             <small class="text-muted" title="{{ order.created_at or '' }}">
@@ -231,7 +231,6 @@
         </div>
     {% endif %}
 </td>
-                            <td data-label="تاریخ تحویل" title="{{ order.delivery_date or '' }}">{{ order.delivery_date|to_persian_date or '-' }}</td>
                             <td data-label="عملیات">
                                 <div class="btn-group btn-group-sm gap-2 justify-content-center">
                                     <button type="button" class="btn btn-info view-details-btn" title="مشاهده جزئیات" data-bs-toggle="modal" data-bs-target="#orderDetailsModal" data-order-id="{{ order.id }}">

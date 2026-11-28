@@ -384,6 +384,12 @@ setupCustomerPhotoUpload();
             calculateCut();
         });
     }
+
+    // Priority switch (default off)
+    const priorityEl = document.getElementById('createIsPriority');
+    if (priorityEl && createModalEl) {
+        createModalEl.addEventListener('hidden.bs.modal', () => { priorityEl.checked = false; });
+    }
 }
 
 function setupCustomerPhotoUpload() {

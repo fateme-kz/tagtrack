@@ -68,7 +68,7 @@ export function initEditOrder() {
                     setDropdownValue('editLaminationDropdown', 'edit_lamination_type', order.lamination_type);
                     document.getElementById('edit_cut_type').value = order.cut_type || '';
                     document.getElementById('edit_label_type').value = order.label_type || '';
-                    document.getElementById('edit_delivery_date').value = convertToJalali(order.delivery_date) || '';
+                    document.getElementById('editIsPriority').checked = !!order.is_priority;
                     document.getElementById('edit_exit_from_office_date').value = convertToJalali(order.exit_from_office_date) || '';
                     document.getElementById('edit_exit_from_factory_date').value = convertToJalali(order.exit_from_factory_date) || '';
                     document.getElementById('edit_status').value = order.status || 'Pending';

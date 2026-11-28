@@ -188,6 +188,13 @@
                                         <label for="customer_note_to_office">توضیحات مشتری به دفتر</label>
                                     </div>
                                 </div>
+                                <div class="col-12">
+                                    <div class="form-check form-switch">
+                                        <input class="form-check-input" type="checkbox" id="createIsPriority" name="is_priority" value="1">
+                                        <label class="form-check-label fw-bold" for="createIsPriority">اولویت</label>
+                                        <div class="form-text">سفارش‌های اولویت‌دار در لیست سفارش‌ها با رنگ متفاوت نشان داده می‌شوند.</div>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
@@ -376,12 +383,6 @@
                         <!-- Dates & Status Tab -->
                         <div class="tab-pane fade" id="dates" role="tabpanel">
                             <div class="row g-4">
-                                <div class="col-md-6">
-                                    <div class="form-floating">
-                                        <input type="text" class="form-control" id="delivery_date" name="delivery_date" data-jdp>
-                                        <label for="delivery_date">تاریخ تحویل</label>
-                                    </div>
-                                </div>
                                 <div class="col-md-6">
                                     <div class="form-floating">
                                         <input type="text" class="form-control" id="exit_from_office_date" name="exit_from_office_date" data-jdp>

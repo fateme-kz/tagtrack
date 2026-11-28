@@ -65,7 +65,12 @@ export function initOrderDetails() {
                     setTextContent('detail-office-notes', order.office_notes);
                     setTextContent('detail-factory-notes', order.factory_notes);
                     setTextContent('detail-customer-note-to-office', order.customer_note_to_office);
-                    document.getElementById('detail-delivery-date').textContent = convertToJalali(order.delivery_date);
+                    const priorityEl = document.getElementById('detail-priority');
+                    if (priorityEl) {
+                        priorityEl.innerHTML = order.is_priority
+                            ? '<span class="badge bg-danger"><i class="fas fa-exclamation-circle me-1"></i>اولویت</span>'
+                            : '<span class="text-muted">-</span>';
+                    }
                     document.getElementById('detail-exit-from-office-date').textContent = convertToJalali(order.exit_from_office_date);
                     document.getElementById('detail-exit-from-factory-date').textContent = convertToJalali(order.exit_from_factory_date);
                     document.getElementById('detail-created-at').textContent = order.created_at ? convertToJalali(order.created_at) : '';

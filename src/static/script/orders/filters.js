@@ -82,12 +82,10 @@ export function initFilters() {
             return false;
         }
     }
-    function isEitherDateInRange(createdDate, deliveryDate, fromDate, toDate) {
+    function isCreatedDateInRange(createdDate, fromDate, toDate) {
         // If no filter is set, always return true (show all)
         if (!fromDate && !toDate) return true;
-        const createdInRange = createdDate ? isDateInRange(createdDate, fromDate, toDate) : false;
-        const deliveryInRange = deliveryDate ? isDateInRange(deliveryDate, fromDate, toDate) : false;
-        return createdInRange || deliveryInRange;
+        return createdDate ? isDateInRange(createdDate, fromDate, toDate) : false;
     }
     function updateFilterButton(status) {
         if (!statusBadge || !statusText) return;
@@ -143,13 +141,7 @@ export function initFilters() {
                 const visibleText = createdDateCell.textContent.trim();
                 createdDate = (visibleText && visibleText !== '-') ? visibleText : null;
             }
-            const deliveryDateCell = row.querySelector('td:nth-child(9)');
-            let deliveryDate = deliveryDateCell ? deliveryDateCell.getAttribute('title') : null;
-            if ((!deliveryDate || deliveryDate === '') && deliveryDateCell) {
-                const visibleText = deliveryDateCell.textContent.trim();
-                deliveryDate = (visibleText && visibleText !== '-') ? visibleText : null;
-            }
-            const dateMatch = isEitherDateInRange(createdDate, deliveryDate, fromDate, toDate);
+            const dateMatch = isCreatedDateInRange(createdDate, fromDate, toDate);
             const text = Array.from(row.cells).map(cell => cell.textContent.trim().toLowerCase()).join(' ');
             const searchMatch = !searchText || text.includes(searchText);
             const sketchCell = row.querySelector('td:nth-child(3)');
