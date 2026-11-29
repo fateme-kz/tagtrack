@@ -41,21 +41,6 @@ document.querySelectorAll('.preview-btn').forEach(btn => {
                     imagesHtml = `<div class="alert alert-secondary">تصویری ثبت نشده است.</div>`;
                 }
 
-                // Files
-                let filesHtml = '';
-                if (order.order_files && order.order_files.length > 0) {
-                    filesHtml = `<ul class="list-unstyled">` +
-                        order.order_files.map(file => `
-                            <li class="mb-1">
-                                <i class="fas fa-file me-1"></i>
-                                <span class="fw-bold">${file.display_name ?? '-'}</span>
-                                <span class="text-muted">(${file.file_name ?? '-'})</span>
-                            </li>
-                        `).join('') +
-                        `</ul>`;
-                } else {
-                    filesHtml = `<div class="alert alert-secondary">فایلی ثبت نشده است.</div>`;
-                }
                 // Values
                 let valuesHtml = '';
                 if (order.values && Array.isArray(order.values)) {
@@ -95,6 +80,24 @@ document.querySelectorAll('.preview-btn').forEach(btn => {
                         <thead class="table-light"><tr><th>سایزبندی</th><th>تعداد</th></tr></thead>
                         <tbody>` +
                         order.sizes.map(size => `<tr><td>${escapeHtml(size.size_label)}</td><td>${escapeHtml(size.quantity)}</td></tr>`).join('') +
+                        `</tbody></table>`;
+                }
+                // Design files (Corel + texture table)
+                let designHtml = '';
+                const corelFiles = Array.isArray(order.corel_files) ? order.corel_files : [];
+                const textureRows = Array.isArray(order.texture_rows) ? order.texture_rows : [];
+                if (corelFiles.length > 0) {
+                    designHtml += `<div class="mb-2"><div class="small text-muted">فایل کرل</div><div class="row g-2">` +
+                        corelFiles.map(f => `<div class="col-4"><a href="/orders/design-files/${f.id}" target="_blank" rel="noopener">
+                            <img src="/orders/design-files/${f.id}" alt="${escapeHtml(f.original_filename)}" class="img-fluid rounded" style="height:80px;object-fit:cover;"></a></div>`).join('') +
+                        `</div></div>`;
+                }
+                if (textureRows.length > 0) {
+                    designHtml += `<div class="small text-muted">فایل بافت</div>
+                        <table class="table table-bordered table-sm align-middle mb-0"><thead class="table-light"><tr><th class="text-center">ردیف</th><th>فایل</th></tr></thead><tbody>` +
+                        textureRows.map(r => `<tr><td class="text-center">${escapeHtml(r.row_label || null)}</td><td>` +
+                            (r.files || []).map(f => `<a href="/orders/design-files/${f.id}" target="_blank" rel="noopener" class="d-block">${escapeHtml(f.original_filename)}</a>`).join('') +
+                            `</td></tr>`).join('') +
                         `</tbody></table>`;
                 }
                 previewContent.innerHTML = `
@@ -146,7 +149,7 @@ document.querySelectorAll('.preview-btn').forEach(btn => {
                     <div class="mb-2"><strong>یادداشت مشتری به دفتر:</strong> <div>${order.customer_note_to_office ?? '-'}</div></div>
                     <div class="mb-2"><strong>مقادیر:</strong> ${valuesHtml}</div>
                     ${sizingHtml ? `<div class="mb-2"><strong>سایزبندی:</strong> ${sizingHtml}</div>` : ''}
-                    <div class="mb-2"><strong>فایل‌ها:</strong> ${filesHtml}</div>
+                    ${designHtml ? `<div class="mb-2"><strong>فایل‌های طراحی:</strong> ${designHtml}</div>` : ''}
                     <div class="mb-2"><strong>تصاویر:</strong> ${imagesHtml}</div>
                 `;
                 console.log(valuesHtml);

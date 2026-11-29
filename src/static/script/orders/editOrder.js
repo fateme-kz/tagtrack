@@ -1,6 +1,7 @@
 import { showAlert } from '../utils/alert.js';
 import { setupSizingTable } from './sizing.js';
 import { setupRollSwitch } from './roll.js';
+import { setupCorelFiles, setupTextureTable } from './designFiles.js';
 import { setupCustomNumericSelect } from './customNumericSelect.js';
 
 
@@ -30,6 +31,24 @@ export function initEditOrder() {
         addBtnId: 'editAddSizeRowBtn',
         labelName: 'edit-size_labels[]',
         quantityName: 'edit-size_quantities[]',
+    });
+
+    const getOrderId = () => document.getElementById('editOrderForm').dataset.orderId;
+    const onDesignError = (message) => showAlert('danger', message, document.querySelector('.container-fluid'));
+    const corel = setupCorelFiles({
+        buttonId: 'editUploadCorelBtn',
+        pickerId: 'editCorelPicker',
+        previewId: 'editCorelPreview',
+        mode: 'edit',
+        getOrderId,
+        onError: onDesignError,
+    });
+    const texture = setupTextureTable({
+        bodyId: 'editTextureBody',
+        addBtnId: 'editAddTextureRowBtn',
+        mode: 'edit',
+        getOrderId,
+        onError: onDesignError,
     });
 
     // Handle edit button click
@@ -83,27 +102,6 @@ export function initEditOrder() {
                             input.value = order.values[idx] || '';
                         });
                     }
-                    // Populate display name inputs for files
-                    const fileRows = document.querySelectorAll('input[name="edit-file_display_names[]"]');
-                    const fileNameInputs = document.querySelectorAll('input[name="edit-file_names[]"]');
-                    const fileIdInputs = document.querySelectorAll('input[name="existing_file_ids[]"]');
-                    const fileInfoSpans = document.querySelectorAll('.existing-file-info');
-                    if (order.order_files && Array.isArray(order.order_files)) {
-                        for (let i = 0; i < fileRows.length; i++) {
-                            const file = order.order_files[i];
-                            if (file) {
-                                fileRows[i].value = file.display_name || '';
-                                fileNameInputs[i].value = file.file_name || '';
-                                fileIdInputs[i].value = file.id || '';
-                                fileInfoSpans[i].innerHTML = '';
-                            } else {
-                                fileRows[i].value = '';
-                                fileNameInputs[i].value = '';
-                                fileIdInputs[i].value = '';
-                                fileInfoSpans[i].innerHTML = '';
-                            }
-                        }
-                    }
                     // Roll switch (the four print boxes above are filled before this)
                     if (roll) roll.load(order.is_roll);
                     // Populate the sizing table
@@ -116,6 +114,8 @@ export function initEditOrder() {
                     }
                     document.getElementById('editOrderForm').dataset.orderId = currentOrderId;
                     renderCustomerPhotos(order.images);
+                    if (corel) corel.load(order.corel_files);
+                    if (texture) texture.load(order.texture_rows);
                     editForm.action = `/orders/${currentOrderId}`;
                     editModal.show();
                 })
@@ -146,20 +146,6 @@ export function initEditOrder() {
                 const gregorianDate = convertToGregorian(input.value);
                 input.value = gregorianDate;
             }
-        });
-
-        const displayInputs = this.querySelectorAll('input[name="edit-file_display_names[]"]');
-        const fileIdInputs = this.querySelectorAll('input[name="existing_file_ids[]"]');
-        const fileNameInputs = this.querySelectorAll('input[name="edit-file_names[]"]');
-
-        displayInputs.forEach(input => {
-            if (input.value === undefined || input.value === null) input.value = "";
-        });
-        fileNameInputs.forEach(input => {
-            if (input.value === undefined || input.value === null) input.value = "";
-        });
-        fileIdInputs.forEach(input => {
-            if (input.value === undefined || input.value === null) input.value = "";
         });
 
         const formData = new FormData(this); // This will now include all fields once
@@ -203,6 +189,8 @@ export function initEditOrder() {
         Object.values(dimensionInputs).forEach(control => control?.reset());
         if (sizing) sizing.reset();
         if (roll) roll.reset();
+        if (corel) corel.reset();
+        if (texture) texture.reset();
         const picker = document.getElementById('editCustomerPhotoPicker');
         if (picker) picker.value = '';
         const previewContainer = document.getElementById('editImagePreviewContainer');

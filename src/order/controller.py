@@ -1,5 +1,5 @@
 from src import db
-from src.order.models import Order, OrderImage, OrderValue , OrderFile, OrderSize
+from src.order.models import Order, OrderImage, OrderValue , OrderFile, OrderSize, OrderDesignFile
 from src.production.models import JobMetric, Machine, ProductionStepLog
 from flask_login import current_user
 from datetime import datetime, date
@@ -8,6 +8,8 @@ import traceback
 from sqlalchemy import func
 import io
 import os
+import re
+import shutil
 import uuid
 from werkzeug.utils import secure_filename
 from openpyxl import Workbook
@@ -23,6 +25,9 @@ ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
 UPLOAD_FOLDER = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'static', 'uploads', 'orders')
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+# Corel and texture (بافت) files of the design section
+DESIGN_UPLOAD_FOLDER = os.path.join(UPLOAD_FOLDER, 'design')
+os.makedirs(DESIGN_UPLOAD_FOLDER, exist_ok=True)
 
 def _get_next_form_number():
     """
@@ -265,6 +270,9 @@ def add_order(form_data: Dict[str, Any], files=None) -> Tuple[bool, Dict[str, An
                     if not success:
                         print(f"Warning: Failed to upload image {file.filename}: {response.get('error')}")
 
+        # Handle corel files and texture table files if any
+        _save_design_files_from_request(new_order.id, files, form_data)
+
         return True, {
             "message": "Order created successfully",
             "order": new_order.to_dict()
@@ -347,8 +355,11 @@ def delete_order_by_id(order_id: int) -> Tuple[bool , Dict[str, Any]]:
         if not order:
             return False, {"error": "Order not found"}
         
+        design_paths = [f.file_path for f in order.design_files]
         db.session.delete(order)
         db.session.commit()
+        for path in design_paths:
+            _remove_file_quietly(path)
         
         return True, {
             "message": "سفارش با موفقیت حذف شد",
@@ -499,6 +510,16 @@ def update_order_id(order_id: int, form_data: Dict[str, Any], files=None) -> Tup
                     )
                     db.session.add(new_file)
 
+        # Texture table row labels (the "ردیف" text), posted as texture_label_<row_index>
+        for key in list(form_data.keys()):
+            match = re.fullmatch(r'texture_label_(\d+)', str(key))
+            if not match:
+                continue
+            label = (str(form_data.get(key) or '').strip()[:100]) or None
+            for design_file in order.design_files:
+                if design_file.kind == OrderDesignFile.KIND_TEXTURE and design_file.row_index == int(match.group(1)):
+                    design_file.row_label = label
+
         order.updated_at = datetime.utcnow()
         db.session.commit()
         return True, {
@@ -596,6 +617,24 @@ def duplicate_order(order_id):
                 file_size=image.file_size,
                 mime_type=image.mime_type,
                 uploaded_by=image.uploaded_by
+            ))
+
+        # Copy corel / texture files (each copy gets its own file on disk)
+        for design_file in orig_order_obj.design_files:
+            copied = _copy_design_file_on_disk(design_file.file_path, design_file.original_filename)
+            if not copied:
+                continue
+            db.session.add(OrderDesignFile(
+                order_id=new_order.id,
+                kind=design_file.kind,
+                row_index=design_file.row_index,
+                row_label=design_file.row_label,
+                filename=copied['filename'],
+                original_filename=design_file.original_filename,
+                file_path=copied['file_path'],
+                file_size=design_file.file_size,
+                mime_type=design_file.mime_type,
+                uploaded_by=design_file.uploaded_by
             ))
 
         db.session.commit()
@@ -860,3 +899,170 @@ def get_order_images(order_id: int) -> Tuple[bool, Dict[str, Any]]:
         print(f"Error retrieving images: {str(e)}")
         return False, {"error": f"Failed to retrieve images: {str(e)}"}
 
+
+# ---------------------------------------------------------------------------
+# Design section files: corel files and the texture (بافت) table
+# ---------------------------------------------------------------------------
+
+def _remove_file_quietly(path: str) -> None:
+    try:
+        if path and os.path.exists(path):
+            os.remove(path)
+    except Exception as e:
+        print(f"Error deleting file {path}: {str(e)}")
+
+
+def _copy_design_file_on_disk(source_path: str, original_filename: str):
+    """Copy a stored design file to a new unique name. Returns {'filename', 'file_path'} or None."""
+    try:
+        if not source_path or not os.path.exists(source_path):
+            return None
+        ext = original_filename.rsplit('.', 1)[-1].lower() if '.' in original_filename else 'jpg'
+        filename = f"{uuid.uuid4().hex}.{ext}"
+        os.makedirs(DESIGN_UPLOAD_FOLDER, exist_ok=True)
+        destination = os.path.join(DESIGN_UPLOAD_FOLDER, filename)
+        shutil.copyfile(source_path, destination)
+        return {"filename": filename, "file_path": destination}
+    except Exception as e:
+        print(f"Error copying design file {source_path}: {str(e)}")
+        return None
+
+
+def upload_design_file(order_id: int, kind: str, row_index, file, row_label=None) -> Tuple[bool, Dict[str, Any]]:
+    """
+    Store one image of the design section.
+    kind is 'corel' or 'texture'; texture files need row_index (1 or more) and may carry
+    the row_label (the "ردیف" text the user typed for that row).
+    Returns (success, response) with the saved file as {"file": {...}} or {"error": ...}.
+    """
+    saved_path = None
+    try:
+        order = Order.query.get(order_id)
+        if not order:
+            return False, {"error": "Order not found"}
+
+        if kind not in (OrderDesignFile.KIND_COREL, OrderDesignFile.KIND_TEXTURE):
+            return False, {"error": "Invalid file kind"}
+
+        if kind == OrderDesignFile.KIND_TEXTURE:
+            try:
+                row_index = int(row_index)
+            except (TypeError, ValueError):
+                return False, {"error": "Invalid texture row"}
+            if row_index < 1:
+                return False, {"error": "Invalid texture row"}
+        else:
+            row_index = None
+            row_label = None
+        row_label = (str(row_label).strip()[:100] or None) if row_label is not None else None
+
+        if not file or not file.filename:
+            return False, {"error": "No file provided"}
+
+        original_filename = secure_filename(file.filename)
+        # secure_filename drops non-latin names completely (e.g. Persian file names):
+        # keep a readable name from the original upload in that case.
+        display_name = os.path.basename(file.filename.replace('\\', '/')).strip() or original_filename
+        extension = (display_name.rsplit('.', 1)[-1].lower() if '.' in display_name else '')
+        if not extension or extension not in ALLOWED_EXTENSIONS:
+            return False, {"error": f"File type not allowed. Allowed types: {', '.join(sorted(ALLOWED_EXTENSIONS))}"}
+
+        os.makedirs(DESIGN_UPLOAD_FOLDER, exist_ok=True)
+        unique_filename = f"{uuid.uuid4().hex}.{extension}"
+        saved_path = os.path.join(DESIGN_UPLOAD_FOLDER, unique_filename)
+        file.save(saved_path)
+
+        file_size = os.path.getsize(saved_path)
+        if file_size > MAX_FILE_SIZE:
+            _remove_file_quietly(saved_path)
+            return False, {"error": f"File too large. Maximum size is {MAX_FILE_SIZE // 1024 // 1024}MB"}
+
+        design_file = OrderDesignFile(
+            order_id=order_id,
+            kind=kind,
+            row_index=row_index,
+            row_label=row_label,
+            filename=unique_filename,
+            original_filename=display_name[:255],
+            file_path=saved_path,
+            file_size=file_size,
+            mime_type=file.content_type or 'application/octet-stream',
+            uploaded_by=current_user.id
+        )
+        db.session.add(design_file)
+        db.session.commit()
+        return True, {"message": "File uploaded successfully", "file": design_file.to_dict()}
+
+    except Exception as e:
+        db.session.rollback()
+        _remove_file_quietly(saved_path)
+        print(f"Error uploading design file: {str(e)}")
+        print(traceback.format_exc())
+        return False, {"error": f"Failed to upload file: {str(e)}"}
+
+
+def update_texture_row_label(order_id: int, row_index, row_label) -> Tuple[bool, Dict[str, Any]]:
+    """Change the "ردیف" text of one texture table row (stored on every file of that row)."""
+    try:
+        try:
+            row_index = int(row_index)
+        except (TypeError, ValueError):
+            return False, {"error": "Invalid texture row"}
+        label = (str(row_label or '').strip()[:100]) or None
+        rows = OrderDesignFile.query.filter_by(
+            order_id=order_id, kind=OrderDesignFile.KIND_TEXTURE, row_index=row_index
+        ).all()
+        for design_file in rows:
+            design_file.row_label = label
+        db.session.commit()
+        return True, {"message": "Row updated successfully"}
+    except Exception as e:
+        db.session.rollback()
+        print(f"Error updating texture row label: {str(e)}")
+        return False, {"error": f"Failed to update row: {str(e)}"}
+
+
+def delete_design_file(file_id: int) -> Tuple[bool, Dict[str, Any]]:
+    """Delete one design section file (record and file on disk)."""
+    try:
+        design_file = OrderDesignFile.query.get(file_id)
+        if not design_file:
+            return False, {"error": "File not found"}
+        path = design_file.file_path
+        db.session.delete(design_file)
+        db.session.commit()
+        _remove_file_quietly(path)
+        return True, {"message": "File deleted successfully"}
+    except Exception as e:
+        db.session.rollback()
+        print(f"Error deleting design file: {str(e)}")
+        return False, {"error": f"Failed to delete file: {str(e)}"}
+
+
+def _save_design_files_from_request(order_id: int, files, form_data=None) -> None:
+    """
+    Save the design files posted with the new order form:
+      corel_files          -> corel files
+      texture_files_<n>    -> files of one texture table row (rows are numbered 1.. in field order)
+      texture_label_<n>    -> the "ردیف" text the user typed for that row
+    """
+    if not files:
+        return
+    for file in files.getlist('corel_files'):
+        if file and file.filename:
+            success, response = upload_design_file(order_id, OrderDesignFile.KIND_COREL, None, file)
+            if not success:
+                print(f"Warning: Failed to upload corel file {file.filename}: {response.get('error')}")
+
+    row_fields = []
+    for key in files.keys():
+        match = re.fullmatch(r'texture_files_(\d+)', key)
+        if match:
+            row_fields.append((int(match.group(1)), key))
+    for position, (seq, key) in enumerate(sorted(row_fields), 1):
+        row_label = form_data.get(f'texture_label_{seq}') if form_data is not None else None
+        for file in files.getlist(key):
+            if file and file.filename:
+                success, response = upload_design_file(order_id, OrderDesignFile.KIND_TEXTURE, position, file, row_label)
+                if not success:
+                    print(f"Warning: Failed to upload texture file {file.filename}: {response.get('error')}")

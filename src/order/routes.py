@@ -4,6 +4,7 @@ from src.order.controller import (
     add_order, get_orders, get_order_by_id, delete_order_by_id,
     update_order_id, duplicate_order, generate_excel_report,
     upload_order_image, delete_order_image, get_order_images,
+    upload_design_file, delete_design_file, update_texture_row_label,
     _get_next_form_number
 )
 from flask import redirect, render_template, request, jsonify, flash, url_for, send_file, current_app
@@ -377,6 +378,96 @@ def serve_image(image_id):
     except Exception as e:
         print(f"Error in serve_image route: {str(e)}")
         return jsonify({"error": "An error occurred while serving the image"}), 500
+
+@order_bp.route('/<int:order_id>/design-files', methods=['POST'])
+@login_required
+@jwt_required()
+@role_required('Admin', "OrderManager" , "Designer")
+def upload_design_file_route(order_id):
+    """
+    Upload one corel file or texture (بافت) table file for an order.
+    Form fields: file, kind ('corel' or 'texture'), row_index (texture only).
+    """
+    try:
+        if 'file' not in request.files:
+            return jsonify({"error": "No file part"}), 400
+        file = request.files['file']
+        if not file.filename:
+            return jsonify({"error": "No selected file"}), 400
+
+        success, response = upload_design_file(
+            order_id,
+            request.form.get('kind'),
+            request.form.get('row_index'),
+            file,
+            request.form.get('row_label')
+        )
+        if success:
+            return jsonify(response), 201
+        return jsonify(response), 400
+    except Exception as e:
+        print(f"Error in upload_design_file_route: {str(e)}")
+        return jsonify({"error": "An error occurred while uploading the file"}), 500
+
+@order_bp.route('/<int:order_id>/design-files/row-label', methods=['PATCH'])
+@login_required
+@jwt_required()
+@role_required('Admin', "OrderManager" , "Designer")
+def update_texture_row_label_route(order_id):
+    """
+    Change the "ردیف" text of one texture table row.
+    JSON or form fields: row_index, row_label.
+    """
+    try:
+        data = request.get_json(silent=True) or request.form
+        success, response = update_texture_row_label(order_id, data.get('row_index'), data.get('row_label'))
+        if success:
+            return jsonify(response)
+        return jsonify(response), 400
+    except Exception as e:
+        print(f"Error in update_texture_row_label_route: {str(e)}")
+        return jsonify({"error": "An error occurred while updating the row"}), 500
+
+@order_bp.route('/design-files/<int:file_id>', methods=['DELETE'])
+@login_required
+@jwt_required()
+@role_required('Admin', "OrderManager" , "Designer")
+def delete_design_file_route(file_id):
+    """
+    Delete a corel file or texture table file.
+    """
+    try:
+        success, response = delete_design_file(file_id)
+        if success:
+            return jsonify(response)
+        return jsonify(response), 404
+    except Exception as e:
+        print(f"Error in delete_design_file_route: {str(e)}")
+        return jsonify({"error": "An error occurred while deleting the file"}), 500
+
+@order_bp.route('/design-files/<int:file_id>', methods=['GET'])
+@login_required
+@jwt_required()
+@role_required('Admin', "OrderManager" , 'Designer')
+def serve_design_file(file_id):
+    """
+    Show a corel file or texture table file (opens in the browser).
+    """
+    try:
+        from src.order.models import OrderDesignFile
+        design_file = OrderDesignFile.query.get(file_id)
+        if not design_file:
+            return jsonify({"error": "File not found"}), 404
+        if not os.path.exists(design_file.file_path):
+            return jsonify({"error": "File not found on disk"}), 404
+        return send_file(
+            design_file.file_path,
+            mimetype=design_file.mime_type,
+            as_attachment=False
+        )
+    except Exception as e:
+        print(f"Error in serve_design_file: {str(e)}")
+        return jsonify({"error": "An error occurred while serving the file"}), 500
 
 @order_bp.route('/files/<int:file_id>', methods=['GET'])
 def serve_order_file(file_id):

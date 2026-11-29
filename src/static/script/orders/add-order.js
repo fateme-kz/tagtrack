@@ -1,22 +1,9 @@
 import { setupSizingTable } from './sizing.js';
 import { setupRollSwitch } from './roll.js';
+import { setupCorelFiles, setupTextureTable } from './designFiles.js';
 import { setupCustomNumericSelect } from './customNumericSelect.js';
 
 document.addEventListener('DOMContentLoaded', function() {
-    // Add file row functionality for create order modal
-    const addFileRowBtn = document.getElementById('addFileRowBtn');
-    if (addFileRowBtn) {
-        addFileRowBtn.addEventListener('click', function() {
-            const tbody = document.getElementById('filesTableBody');
-            const newRow = document.createElement('tr');
-            newRow.innerHTML = `
-                <td><input type="text" class="form-control form-control-sm" name="file_display_names[]"></td>
-                <td><input type="text" class="form-control form-control-sm" name="order_files[]"></td>
-            `;
-            tbody.appendChild(newRow);
-        });
-    }
-
     // Tab navigation functionality
     const nextTabBtn = document.getElementById('nextTab');
     const prevTabBtn = document.getElementById('prevTab');
@@ -175,20 +162,6 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 export function initAddOrder() {
-    // Add file row functionality for create order modal
-    const addFileRowBtn = document.getElementById('addFileRowBtn');
-    if (addFileRowBtn) {
-        addFileRowBtn.addEventListener('click', function() {
-            const tbody = document.getElementById('filesTableBody');
-            const newRow = document.createElement('tr');
-            newRow.innerHTML = `
-                <td><input type="text" class="form-control form-control-sm" name="file_display_names[]"></td>
-                <td><input type="text" class="form-control form-control-sm" name="order_files[]"></td>
-            `;
-            tbody.appendChild(newRow);
-        });
-    }
-
     // Tab navigation functionality
     const nextTabBtn = document.getElementById('nextTab');
     const prevTabBtn = document.getElementById('prevTab');
@@ -365,6 +338,19 @@ setupCustomerPhotoUpload();
         labelName: 'size_labels[]',
         quantityName: 'size_quantities[]',
     });
+    // Design files: Corel images + texture (بافت) table
+    const corel = setupCorelFiles({
+        buttonId: 'createUploadCorelBtn',
+        pickerId: 'createCorelPicker',
+        storedInputId: 'createCorelFiles',
+        previewId: 'createCorelPreview',
+        mode: 'create',
+    });
+    const texture = setupTextureTable({
+        bodyId: 'createTextureBody',
+        addBtnId: 'createAddTextureRowBtn',
+        mode: 'create',
+    });
     const createModalEl = document.getElementById('createOrderModal');
     if (sizing && createModalEl) {
         createModalEl.addEventListener('hidden.bs.modal', () => sizing.reset());
@@ -377,6 +363,12 @@ setupCustomerPhotoUpload();
     });
     if (roll && createModalEl) {
         createModalEl.addEventListener('hidden.bs.modal', () => roll.reset());
+    }
+    if (createModalEl) {
+        createModalEl.addEventListener('hidden.bs.modal', () => {
+            if (corel) corel.reset();
+            if (texture) texture.reset();
+        });
     }
     if (createModalEl) {
         createModalEl.addEventListener('hidden.bs.modal', () => {

@@ -489,3 +489,62 @@ padding: 0px 10px;
     font-size: 1rem;
     line-height: 1.25;
 }
+
+/* Texture (بافت) table: the file cell lists file names only */
+.texture-file-cell {
+    cursor: pointer;
+}
+
+.texture-file-cell:hover,
+.texture-file-cell:focus {
+    background: #f8f9fa;
+    outline: none;
+}
+
+.texture-file-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 2px 0 2px 6px;
+    padding: 2px 8px;
+    background: #e9ecef;
+    border-radius: 12px;
+    font-size: 0.85rem;
+    max-width: 100%;
+}
+
+.texture-file-chip a {
+    color: #0d6efd;
+    text-decoration: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 220px;
+}
+
+.texture-file-chip a:hover {
+    text-decoration: underline;
+}
+
+.texture-file-remove {
+    border: 0;
+    background: transparent;
+    color: #dc3545;
+    line-height: 1;
+    padding: 0;
+    cursor: pointer;
+}
+
+/* Texture table: the "ردیف" field is plain text without a border */
+.texture-row-label.form-control {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    padding-left: 0;
+    padding-right: 0;
+}
+
+.texture-row-label.form-control:focus {
+    background: #f8f9fa;
+    box-shadow: none;
+}

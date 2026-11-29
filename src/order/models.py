@@ -88,12 +88,30 @@ class Order(db.Model):
     files = db.relationship('OrderFile', back_populates='order', lazy=True, cascade='all, delete-orphan')
     sizes = db.relationship('OrderSize', back_populates='order', lazy=True,
                             cascade='all, delete-orphan', order_by='OrderSize.position')
+    # Corel files and texture (بافت) table files uploaded from the design section
+    design_files = db.relationship('OrderDesignFile', back_populates='order', lazy=True,
+                                   cascade='all, delete-orphan', order_by='OrderDesignFile.id')
 
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     def __repr__(self):
         return f"<Order {self.form_number} - {self.customer_name}>"
+
+    def get_texture_rows(self):
+        """Texture (بافت) table: [{'row_index': 1, 'files': [...]}, ...] ordered by row."""
+        rows = {}
+        for design_file in self.design_files:
+            if design_file.kind == 'texture':
+                rows.setdefault(design_file.row_index or 1, []).append(design_file.to_dict())
+        return [
+            {
+                'row_index': index,
+                'row_label': next((f['row_label'] for f in rows[index] if f.get('row_label')), ''),
+                'files': rows[index],
+            }
+            for index in sorted(rows)
+        ]
 
     def to_dict(self):
         """Convert order to dictionary for JSON response"""
@@ -137,6 +155,8 @@ class Order(db.Model):
             "values": values_list,
             "order_files": [f.to_dict() for f in self.files] if self.files else [],
             "is_priority": bool(self.is_priority),
+            "corel_files": [f.to_dict() for f in self.design_files if f.kind == 'corel'],
+            "texture_rows": self.get_texture_rows(),
             "has_sizing": bool(self.has_sizing),
             "is_roll": bool(self.is_roll) if self.is_roll is not None else True,
             "sizes": [s.to_dict() for s in self.sizes] if self.has_sizing else [],
@@ -204,4 +224,45 @@ class OrderSize(db.Model):
             'position': self.position,
             'size_label': self.size_label,
             'quantity': self.quantity,
+        }
+
+
+class OrderDesignFile(db.Model):
+    """
+    An image uploaded in the design section of an order.
+    kind 'corel'   : the corel files (a flat list of images)
+    kind 'texture' : the files of the texture (بافت) table; row_index is the table row
+    """
+    __tablename__ = 'order_design_files'
+
+    KIND_COREL = 'corel'
+    KIND_TEXTURE = 'texture'
+
+    id = db.Column(db.Integer, primary_key=True)
+    order_id = db.Column(db.Integer, db.ForeignKey('orders.id'), nullable=False, index=True)
+    kind = db.Column(db.String(20), nullable=False)
+    row_index = db.Column(db.Integer, nullable=True)  # texture rows only, starts at 1
+    row_label = db.Column(db.String(100), nullable=True)  # texture rows only: the "ردیف" text typed by the user
+    filename = db.Column(db.String(255), nullable=False)
+    original_filename = db.Column(db.String(255), nullable=False)
+    file_path = db.Column(db.String(512), nullable=False)
+    file_size = db.Column(db.Integer, nullable=False)
+    mime_type = db.Column(db.String(100), nullable=False)
+    uploaded_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    order = db.relationship('Order', back_populates='design_files')
+    uploader = db.relationship('User', backref='uploaded_design_files')
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'order_id': self.order_id,
+            'kind': self.kind,
+            'row_index': self.row_index,
+            'row_label': self.row_label,
+            'original_filename': self.original_filename,
+            'file_size': self.file_size,
+            'mime_type': self.mime_type,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
         }

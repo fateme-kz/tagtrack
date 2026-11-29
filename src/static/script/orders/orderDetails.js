@@ -99,6 +99,53 @@ export function initOrderDetails() {
                         });
                         sizingSection.classList.toggle('d-none', sizes.length === 0);
                     }
+                    // Design files (Corel images + texture table); built with DOM nodes so names are never parsed as HTML
+                    const designSection = document.getElementById('detail-design-files-section');
+                    if (designSection) {
+                        const corelFiles = Array.isArray(order.corel_files) ? order.corel_files : [];
+                        const textureRows = Array.isArray(order.texture_rows) ? order.texture_rows : [];
+                        const corelWrapper = document.getElementById('detail-corel-wrapper');
+                        const corelBox = document.getElementById('detail-corel-container');
+                        const textureWrapper = document.getElementById('detail-texture-wrapper');
+                        const textureBody = document.getElementById('detail-texture-body');
+                        const makeLink = (file) => {
+                            const a = document.createElement('a');
+                            a.href = `/orders/design-files/${file.id}`;
+                            a.target = '_blank';
+                            a.rel = 'noopener';
+                            return a;
+                        };
+                        corelBox.innerHTML = '';
+                        corelFiles.forEach(file => {
+                            const a = makeLink(file);
+                            const img = document.createElement('img');
+                            img.src = `/orders/design-files/${file.id}`;
+                            img.alt = file.original_filename || '';
+                            img.className = 'rounded border';
+                            img.style.cssText = 'width:110px;height:110px;object-fit:cover;';
+                            a.appendChild(img);
+                            corelBox.appendChild(a);
+                        });
+                        textureBody.innerHTML = '';
+                        textureRows.forEach(r => {
+                            const tr = document.createElement('tr');
+                            const num = document.createElement('td');
+                            num.className = 'text-center';
+                            num.textContent = r.row_label || '-';
+                            const cell = document.createElement('td');
+                            (r.files || []).forEach(file => {
+                                const a = makeLink(file);
+                                a.className = 'd-block';
+                                a.textContent = file.original_filename || file.filename;
+                                cell.appendChild(a);
+                            });
+                            tr.append(num, cell);
+                            textureBody.appendChild(tr);
+                        });
+                        corelWrapper.classList.toggle('d-none', corelFiles.length === 0);
+                        textureWrapper.classList.toggle('d-none', textureRows.length === 0);
+                        designSection.classList.toggle('d-none', corelFiles.length === 0 && textureRows.length === 0);
+                    }
                     // Handle images display
                     const imagesContainer = document.getElementById('detail-images-container');
                     const noImagesMessage = document.getElementById('detail-no-images-message');

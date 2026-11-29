@@ -333,59 +333,34 @@
                                     </div>
                                 </div>
 
-                                <!-- Files Table -->
+                                <!-- Corel files -->
                                 <div class="col-12">
-                                    <h6 class="border-bottom pb-2 mb-3">فایل‌ها</h6>
+                                    <h6 class="border-bottom pb-2 mb-3">فایل کرل</h6>
+                                    <button type="button" class="btn btn-outline-primary" id="editUploadCorelBtn">
+                                        <i class="fas fa-image me-2"></i>آپلود فایل کرل
+                                    </button>
+                                    <input type="file" id="editCorelPicker" class="d-none" accept="image/*" multiple>
+                                    <div id="editCorelPreview" class="d-flex flex-wrap gap-2 mt-3"></div>
+                                </div>
+
+                                <!-- Texture (بافت) files table -->
+                                <div class="col-12">
+                                    <h6 class="border-bottom pb-2 mb-3">فایل بافت</h6>
                                     <div class="table-responsive">
-                                        <table class="table table-bordered table-sm align-middle">
+                                        <table class="table table-bordered table-sm align-middle mb-2">
                                             <thead class="table-light">
                                                 <tr>
-                                                    <th>ردیف</th>
-                                                    <th>نام فایل</th>
+                                                    <th class="text-center">ردیف</th>
+                                                    <th>فایل</th>
+                                                    <th></th>
                                                 </tr>
                                             </thead>
-                                            <tbody>
-                                                <tr>
-                                                    <td>
-                                                        <input type="text" class="form-control form-control-sm" name="edit-file_display_names[]">
-                                                        <input type="hidden" name="existing_file_ids[]">
-                                                        <span class="existing-file-info"></span>
-                                                    </td>
-                                                    <td><input type="text" class="form-control form-control-sm" name="edit-file_names[]" placeholder="نام فایل"></td>
-                                                </tr>
-                                                <tr>
-                                                    <td>
-                                                        <input type="text" class="form-control form-control-sm" name="edit-file_display_names[]">
-                                                        <input type="hidden" name="existing_file_ids[]">
-                                                        <span class="existing-file-info"></span>
-                                                    </td>
-                                                    <td><input type="text" class="form-control form-control-sm" name="edit-file_names[]" placeholder="نام فایل"></td>
-                                                </tr>
-                                                <tr>
-                                                    <td>
-                                                        <input type="text" class="form-control form-control-sm" name="edit-file_display_names[]">
-                                                        <input type="hidden" name="existing_file_ids[]">
-                                                        <span class="existing-file-info"></span>
-                                                    </td>
-                                                    <td><input type="text" class="form-control form-control-sm" name="edit-file_names[]" placeholder="نام فایل"></td>
-                                                </tr>
-                                                <tr>
-                                                    <td>
-                                                        <input type="text" class="form-control form-control-sm" name="edit-file_display_names[]">
-                                                        <input type="hidden" name="existing_file_ids[]">
-                                                        <span class="existing-file-info"></span>
-                                                    </td>
-                                                    <td><input type="text" class="form-control form-control-sm" name="edit-file_names[]" placeholder="نام فایل"></td>
-                                                </tr>
-                                            </tbody>
+                                            <tbody id="editTextureBody"></tbody>
                                         </table>
                                     </div>
-                                    <button type="button" class="btn btn-outline-primary btn-sm mt-2" id="addFileRowBtn">
-                                        <i class="fas fa-plus"></i> افزودن فایل
+                                    <button type="button" class="btn btn-outline-primary btn-sm" id="editAddTextureRowBtn">
+                                        <i class="fas fa-plus me-1"></i>افزودن ردیف
                                     </button>
-
-                                    <div id="edit-order-files-container"></div>
-
                                 </div>
                                 <div class="col-12">
                                     <div class="form-floating">
