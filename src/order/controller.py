@@ -2,7 +2,7 @@ from src import db
 from src.order.models import Order, OrderImage, OrderValue , OrderFile, OrderSize, OrderDesignFile
 from src.production.models import JobMetric, Machine, ProductionStepLog
 from flask_login import current_user
-from datetime import datetime, date
+from datetime import datetime, date, timedelta, timezone
 from typing import Tuple, Dict, Any, List
 import traceback
 from sqlalchemy import func
@@ -273,6 +273,10 @@ def add_order(form_data: Dict[str, Any], files=None) -> Tuple[bool, Dict[str, An
         # Handle corel files and texture table files if any
         _save_design_files_from_request(new_order.id, files, form_data)
 
+        # The design section is filled -> stamp the exit-from-office date automatically
+        if _auto_set_exit_from_office_date(new_order):
+            db.session.commit()
+
         return True, {
             "message": "Order created successfully",
             "order": new_order.to_dict()
@@ -520,6 +524,7 @@ def update_order_id(order_id: int, form_data: Dict[str, Any], files=None) -> Tup
                 if design_file.kind == OrderDesignFile.KIND_TEXTURE and design_file.row_index == int(match.group(1)):
                     design_file.row_label = label
 
+        _auto_set_exit_from_office_date(order)
         order.updated_at = datetime.utcnow()
         db.session.commit()
         return True, {
@@ -928,6 +933,28 @@ def _copy_design_file_on_disk(source_path: str, original_filename: str):
         return None
 
 
+IRAN_TZ = timezone(timedelta(hours=3, minutes=30))  # Tehran, no daylight saving
+
+
+def _auto_set_exit_from_office_date(order) -> bool:
+    """
+    Set "تاریخ خروج از دفتر" to today (Tehran date) the first time the design section is filled
+    (a Corel/texture file was uploaded or a color value was entered).
+    A date that is already set is never changed. Returns True when the date was set (not committed).
+    """
+    if order is None or order.exit_from_office_date:
+        return False
+    has_design_file = OrderDesignFile.query.filter_by(order_id=order.id).first() is not None
+    has_color = any(
+        v.value and str(v.value).strip()
+        for v in OrderValue.query.filter_by(order_id=order.id).all()
+    )
+    if not (has_design_file or has_color):
+        return False
+    order.exit_from_office_date = datetime.now(IRAN_TZ).date()
+    return True
+
+
 def upload_design_file(order_id: int, kind: str, row_index, file, row_label=None) -> Tuple[bool, Dict[str, Any]]:
     """
     Store one image of the design section.
@@ -990,6 +1017,8 @@ def upload_design_file(order_id: int, kind: str, row_index, file, row_label=None
             uploaded_by=current_user.id
         )
         db.session.add(design_file)
+        db.session.flush()
+        _auto_set_exit_from_office_date(order)
         db.session.commit()
         return True, {"message": "File uploaded successfully", "file": design_file.to_dict()}
 
