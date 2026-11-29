@@ -7,7 +7,7 @@ from flask_jwt_extended import jwt_required
 @invoice_bp.route('/')
 @login_required
 @jwt_required()
-@role_required('Admin', "OrderManager", "Designer" , "InvoiceClerk" , "FactorySupervisor")
+@role_required('Admin')
 def get_invoice_list():
     """
     Endpoint to retrieve a list of invoices with pagination and optional search/status filters.
@@ -36,7 +36,7 @@ def get_invoice_list():
 @invoice_bp.route('/', methods=["POST"])
 @login_required
 @jwt_required()
-@role_required('Admin', "OrderManager", "Designer" , "InvoiceClerk" , "FactorySupervisor")
+@role_required('Admin')
 def post_generate_invoice_file():
     if request.content_type == 'application/json':
         data = request.get_json()
@@ -78,7 +78,7 @@ def post_generate_invoice_file():
 @invoice_bp.route('/save-factory-invoice', methods=["POST"])
 @login_required
 @jwt_required()
-@role_required('Admin', "OrderManager", "Designer" , "InvoiceClerk" , "FactorySupervisor")
+@role_required('Admin')
 def save_factory_invoice_route():
     """
     Endpoint to save invoice data from factory processing tab.
@@ -128,7 +128,7 @@ def save_factory_invoice_route():
 @invoice_bp.route('/order/<int:order_id>', methods=['GET'])
 @login_required
 @jwt_required()
-@role_required('Admin', "OrderManager", "Designer" , "InvoiceClerk" , "FactorySupervisor")
+@role_required('Admin')
 def get_invoice_for_order_route(order_id):
     """
     Get invoice data for a specific order to populate factory processing modal.
@@ -143,7 +143,7 @@ def get_invoice_for_order_route(order_id):
 @invoice_bp.route('/download', methods=['POST'])
 @login_required
 @jwt_required()
-@role_required('Admin', "OrderManager", "Designer" , "InvoiceClerk" , "FactorySupervisor")
+@role_required('Admin')
 def get_download_invoice():
     invoice_id = request.form.get('invoice_id')
     file_type = request.form.get('file_type')
@@ -167,7 +167,7 @@ def get_download_invoice():
 @invoice_bp.route('/<invoice_id>')
 @login_required
 @jwt_required()
-@role_required('Admin', "OrderManager", "Designer" , "InvoiceClerk" , "FactorySupervisor")
+@role_required('Admin')
 def invoice_view(invoice_id):
     """
     Get a specific invoice by its ID.
@@ -182,14 +182,14 @@ def invoice_view(invoice_id):
 
 @invoice_bp.route('/send/<int:invoice_id>', methods=['POST'])
 @jwt_required()
-@role_required('Admin', "OrderManager", "Designer" , "InvoiceClerk" , "FactorySupervisor")
+@role_required('Admin')
 def post_send_invoice(invoice_id):
     return send_invoice(invoice_id)
 
 @invoice_bp.route('/export', methods=['GET'])
 @login_required
 @jwt_required()
-@role_required('Admin', "OrderManager", "Designer" , "InvoiceClerk" , "FactorySupervisor")
+@role_required('Admin')
 def export_invoices():
     """
     Export all invoices to a file.
