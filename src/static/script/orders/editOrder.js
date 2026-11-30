@@ -51,6 +51,19 @@ export function initEditOrder() {
         onError: onDesignError,
     });
 
+    // An upload in the design section may change the status and the exit-from-office date on the server
+    document.addEventListener('design-order-updated', (event) => {
+        const info = event.detail || {};
+        const statusSelect = document.getElementById('edit_status');
+        if (statusSelect && info.status && Array.from(statusSelect.options).some(o => o.value === info.status)) {
+            statusSelect.value = info.status;
+        }
+        const officeDate = document.getElementById('edit_exit_from_office_date');
+        if (officeDate && info.exit_from_office_date) {
+            officeDate.value = convertToJalali(info.exit_from_office_date) || officeDate.value;
+        }
+    });
+
     // Handle edit button click
     document.querySelectorAll('.edit-order-btn').forEach(button => {
         button.addEventListener('click', function() {

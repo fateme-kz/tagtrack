@@ -35,6 +35,11 @@ async function uploadDesignFile(orderId, kind, file, rowIndex, rowLabel) {
     const response = await fetch(`/orders/${orderId}/design-files`, { method: 'POST', body: formData });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'آپلود فایل ناموفق بود');
+    // The upload can change the order's status / exit-from-office date automatically:
+    // tell the edit form so its fields do not hold stale values that the next Save would write back.
+    if (data.order) {
+        document.dispatchEvent(new CustomEvent('design-order-updated', { detail: data.order }));
+    }
     return data.file;
 }
 

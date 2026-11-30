@@ -211,7 +211,8 @@ def add_order(form_data: Dict[str, Any], files=None) -> Tuple[bool, Dict[str, An
             label_type=None if is_roll else form_data.get('label_type'),
             is_roll=is_roll,
             created_by=current_user.id,
-            status=form_data.get('status', 'Pending'),  # Default status to 'Pending'
+            # Only the order section filled -> the order goes to the design stage automatically
+            status=('Design' if (form_data.get('status') or 'Pending') == 'Pending' else form_data.get('status')),
         )
         if created_at is not None:
             new_order.created_at = created_at
@@ -385,6 +386,8 @@ def update_order_id(order_id: int, form_data: Dict[str, Any], files=None) -> Tup
             print(f"Order {order_id} not found")
             return False, {"error": "Order not found"}
         
+        old_status = order.status
+
         # Update fields from form_data
         for key, value in form_data.items():
             if key in ('has_sizing', 'sizes', 'is_roll', 'is_priority', 'delivery_date'):
@@ -524,7 +527,8 @@ def update_order_id(order_id: int, form_data: Dict[str, Any], files=None) -> Tup
                 if design_file.kind == OrderDesignFile.KIND_TEXTURE and design_file.row_index == int(match.group(1)):
                     design_file.row_label = label
 
-        _auto_set_exit_from_office_date(order)
+        # A status the user changed by hand in this save is respected
+        _auto_set_exit_from_office_date(order, update_status=(order.status == old_status))
         order.updated_at = datetime.utcnow()
         db.session.commit()
         return True, {
@@ -936,23 +940,36 @@ def _copy_design_file_on_disk(source_path: str, original_filename: str):
 IRAN_TZ = timezone(timedelta(hours=3, minutes=30))  # Tehran, no daylight saving
 
 
-def _auto_set_exit_from_office_date(order) -> bool:
-    """
-    Set "تاریخ خروج از دفتر" to today (Tehran date) the first time the design section is filled
-    (a Corel/texture file was uploaded or a color value was entered).
-    A date that is already set is never changed. Returns True when the date was set (not committed).
-    """
-    if order is None or order.exit_from_office_date:
-        return False
-    has_design_file = OrderDesignFile.query.filter_by(order_id=order.id).first() is not None
-    has_color = any(
+def _design_section_filled(order) -> bool:
+    """The design section counts as filled once a Corel/texture file exists or a color value was entered."""
+    if OrderDesignFile.query.filter_by(order_id=order.id).first() is not None:
+        return True
+    return any(
         v.value and str(v.value).strip()
         for v in OrderValue.query.filter_by(order_id=order.id).all()
     )
-    if not (has_design_file or has_color):
+
+
+def _auto_set_exit_from_office_date(order, update_status: bool = True) -> bool:
+    """
+    Automatic things that happen when the design section gets filled (nothing is committed here):
+      - "تاریخ خروج از دفتر" is set to today (Tehran date) if it is still empty. A date that is
+        already set is never changed.
+      - the status moves from Pending/Design to "In Progress" (در حال تولید). Any other status
+        (In Progress, Completed, Cancelled...) is left alone. update_status=False skips this
+        (used when the user picked a status by hand in the same save).
+    Returns True when something was changed.
+    """
+    if order is None or not _design_section_filled(order):
         return False
-    order.exit_from_office_date = datetime.now(IRAN_TZ).date()
-    return True
+    changed = False
+    if not order.exit_from_office_date:
+        order.exit_from_office_date = datetime.now(IRAN_TZ).date()
+        changed = True
+    if update_status and (order.status or 'Pending') in ('Pending', 'Design'):
+        order.status = 'In Progress'
+        changed = True
+    return changed
 
 
 def upload_design_file(order_id: int, kind: str, row_index, file, row_label=None) -> Tuple[bool, Dict[str, Any]]:
@@ -1020,7 +1037,15 @@ def upload_design_file(order_id: int, kind: str, row_index, file, row_label=None
         db.session.flush()
         _auto_set_exit_from_office_date(order)
         db.session.commit()
-        return True, {"message": "File uploaded successfully", "file": design_file.to_dict()}
+        return True, {
+            "message": "File uploaded successfully",
+            "file": design_file.to_dict(),
+            # The upload may have moved the order forward automatically; the edit form shows it right away
+            "order": {
+                "status": order.status,
+                "exit_from_office_date": order.exit_from_office_date.isoformat() if order.exit_from_office_date else None,
+            },
+        }
 
     except Exception as e:
         db.session.rollback()
