@@ -6,7 +6,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.colors import black, white, grey
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageTemplate, Frame
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageTemplate, Frame, PageBreak, NextPageTemplate
 from reportlab.lib.enums import TA_RIGHT, TA_CENTER, TA_LEFT
 from reportlab.lib.units import cm
 import arabic_reshaper
@@ -137,49 +137,100 @@ def generate_order_pdf(order_id: int) -> Tuple[bool, Dict[str, Any]]:
         
         print(f"Found {len(job_metrics)} job metrics, {len(machine_data)} machine records, {len(production_steps)} production steps")
         
-        # Create PDF buffer
-        pdf_buffer = io.BytesIO()
-        
-        # Create a custom page template with borders and RTL layout
-        def add_border(canvas, doc):
+        # The order page (order information + فایل بافت + شاخص کار) must fit on ONE A4 page.
+        # It is laid out on a virtual page that is 1/scale times bigger than A4 and drawn scaled
+        # down by `scale` (1 = no shrinking). With FIT_EVERYTHING_ON_ONE_PAGE the production page
+        # (machine data, invoice, production steps) is squeezed onto the same page too.
+        def build_story(scale):
+            story = []
+            story.extend(generate_page_one_content(order, machine_data))
+            story.extend(generate_texture_section(order))
+            story.extend(generate_job_metrics_section(order, job_metrics))
+            second_page = generate_page_two_content(order, job_metrics, production_steps)
+            if FIT_EVERYTHING_ON_ONE_PAGE:
+                story.extend(second_page)
+            if scale < 1:
+                for flowable in story:
+                    _stretch_table_widths(flowable, 1 / scale)
+            if not FIT_EVERYTHING_ON_ONE_PAGE:
+                story.extend([NextPageTemplate('plain_page'), PageBreak()])
+                story.extend(second_page)
+            return story
+
+        frame_w = A4[0] - 3 * cm
+        frame_h = A4[1] - 3 * cm
+
+        def draw_border(canvas):
             canvas.saveState()
-            # Draw border around the page
             canvas.setStrokeColor(black)
             canvas.setLineWidth(2)
-            canvas.rect(1*cm, 1*cm, A4[0]-2*cm, A4[1]-2*cm)
+            canvas.rect(1 * cm, 1 * cm, A4[0] - 2 * cm, A4[1] - 2 * cm)
             canvas.restoreState()
-        
-        # Create page template with border and RTL frame
-        page_template = PageTemplate(
-            id='bordered_page',
-            frames=[Frame(1.5*cm, 1.5*cm, A4[0]-3*cm, A4[1]-3*cm, id='normal', leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)],
-            onPage=add_border
-        )
-        
-        # Create document with RTL support
-        doc = SimpleDocTemplate(pdf_buffer, pagesize=A4)
-        doc.addPageTemplates([page_template])
-        
-        # Create story (content) for the PDF
-        story = []
-        
-        # Page 1: Order Information, Machine Data, and Job Metrics
-        print("Generating page 1 content...")
-        story.extend(generate_page_one_content(order, machine_data))
-        
-        # Add شاخص کار section to page 1
-        print("Adding شاخص کار to page 1...")
-        story.extend(generate_job_metrics_section(order, job_metrics))
-        
-        # Page 2: Machine Data Section
-        print("Generating page 2 content...")
-        story.extend(generate_page_two_content(order, job_metrics, production_steps))
-        
-        # Build PDF
-        print("Building PDF...")
-        doc.build(story)
+
+        def render(scale):
+            buffer = io.BytesIO()
+
+            def draw_scaled_page(canvas, doc):
+                draw_border(canvas)
+                # Everything drawn after this point on this page is scaled down
+                canvas.scale(scale, scale)
+
+            def draw_plain_page(canvas, doc):
+                draw_border(canvas)
+
+            fit_template = PageTemplate(
+                id='fit_page',
+                frames=[Frame(1.5 * cm / scale, 1.5 * cm / scale, frame_w / scale, frame_h / scale, id='fit',
+                              leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)],
+                onPage=draw_scaled_page
+            )
+            plain_template = PageTemplate(
+                id='plain_page',
+                frames=[Frame(1.5 * cm, 1.5 * cm, frame_w, frame_h, id='plain',
+                              leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)],
+                onPage=draw_plain_page
+            )
+            doc = SimpleDocTemplate(buffer, pagesize=A4)
+            doc.addPageTemplates([fit_template, plain_template])
+            doc.build(build_story(scale))
+            return buffer, doc.page
+
+        def order_page_flowables(scale):
+            """Only the flowables of the order page (what has to fit on the first page)."""
+            story = []
+            story.extend(generate_page_one_content(order, machine_data))
+            story.extend(generate_texture_section(order))
+            story.extend(generate_job_metrics_section(order, job_metrics))
+            if FIT_EVERYTHING_ON_ONE_PAGE:
+                story.extend(generate_page_two_content(order, job_metrics, production_steps))
+            if scale < 1:
+                for flowable in story:
+                    _stretch_table_widths(flowable, 1 / scale)
+            return story
+
+        # Estimate the scale from the height of the content laid out at the scaled width
+        scale = 1.0
+        for _ in range(5):
+            heights = 0
+            for flowable in order_page_flowables(scale):
+                heights += flowable.wrap(frame_w / scale, 10000 * cm)[1]
+            if not heights or heights * scale <= frame_h:
+                break  # fits at this scale
+            scale = max(0.3, frame_h / heights)
+        if scale < 1:
+            scale = round(scale * 0.97, 3)  # small safety margin (paragraph spacing is not measured)
+
+        # Safety net: shrink a little more until the order page really is a single page
+        expected_pages = 1 if FIT_EVERYTHING_ON_ONE_PAGE else 2
+        pdf_buffer, pages = render(scale)
+        attempts = 0
+        while pages > expected_pages and attempts < 8:
+            scale = round(scale * 0.94, 3)
+            pdf_buffer, pages = render(scale)
+            attempts += 1
+        print(f"PDF layout: scale {scale}, pages {pages}")
         pdf_buffer.seek(0)
-        
+
         # Generate filename
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         filename = f"سفارش_{order.form_number}_{timestamp}.pdf"
@@ -194,6 +245,87 @@ def generate_order_pdf(order_id: int) -> Tuple[bool, Dict[str, Any]]:
         print(f"Error generating PDF: {str(e)}")
         traceback.print_exc()
         return False, {"error": f"Failed to generate PDF: {str(e)}"}
+
+def _stretch_table_widths(flowable, factor):
+    """Multiply the fixed column widths of a table (and of tables inside its cells) by factor."""
+    if isinstance(flowable, Table):
+        arg_w = getattr(flowable, '_argW', None)
+        if arg_w:
+            flowable._argW = [w * factor if isinstance(w, (int, float)) else w for w in arg_w]
+        for row in getattr(flowable, '_cellvalues', []):
+            for cell in row:
+                for item in (cell if isinstance(cell, (list, tuple)) else [cell]):
+                    _stretch_table_widths(item, factor)
+
+
+# True: squeeze the whole report (also the production page) onto one A4 page; text gets very small.
+# False: the order page is one A4 page, the production page (machine data, invoice, steps) stays page 2.
+FIT_EVERYTHING_ON_ONE_PAGE = False
+
+# Rows of one فایل بافت table; when it is full the rows continue in a second table beside it
+TEXTURE_ROWS_PER_TABLE = 10
+
+
+def generate_texture_section(order):
+    """
+    فایل بافت: tables with the columns سایزبندی and فایل (file names only).
+    Each table is half the page wide; more rows than fit in one table continue in a table next to it.
+    """
+    try:
+        rows = order.get_texture_rows()
+    except Exception:
+        rows = []
+    if not rows:
+        return []
+
+    title_style = ParagraphStyle('TextureTitle', fontName='Vazir', fontSize=12, alignment=TA_RIGHT, spaceAfter=4)
+    head_style = ParagraphStyle('TextureHead', fontName='Vazir', fontSize=9, alignment=TA_CENTER)
+    cell_style = ParagraphStyle('TextureCell', fontName='Vazir', fontSize=8, alignment=TA_CENTER, leading=11)
+
+    frame_w = A4[0] - 3 * cm
+    gap = 0.4 * cm
+    half = (frame_w - gap) / 2
+
+    def build_table(chunk):
+        data = [[Paragraph(format_persian_text('فایل'), head_style), Paragraph(format_persian_text('سایزبندی'), head_style)]]
+        for row in chunk:
+            names = '<br/>'.join(
+                format_persian_text(f.get('original_filename') or f.get('filename') or '')
+                .replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+                for f in row.get('files', [])
+            )
+            label = format_persian_text(row.get('row_label') or '-')
+            data.append([Paragraph(names or '-', cell_style), Paragraph(label, cell_style)])
+        table = Table(data, colWidths=[half * 0.6, half * 0.4])
+        table.setStyle(TableStyle([
+            ('GRID', (0, 0), (-1, -1), 0.5, black),
+            ('BACKGROUND', (0, 0), (-1, 0), colors.lightgrey),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('TOPPADDING', (0, 0), (-1, -1), 2),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
+        ]))
+        return table
+
+    tables = [build_table(rows[i:i + TEXTURE_ROWS_PER_TABLE]) for i in range(0, len(rows), TEXTURE_ROWS_PER_TABLE)]
+    # RTL: the first table is on the right, the continuation on its left. Two tables per line.
+    lines = []
+    for i in range(0, len(tables), 2):
+        pair = tables[i:i + 2]
+        right = pair[0]
+        left = pair[1] if len(pair) > 1 else ''
+        lines.append([left, '', right])
+    wrapper = Table(lines, colWidths=[half, gap, half])
+    wrapper.setStyle(TableStyle([
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('LEFTPADDING', (0, 0), (-1, -1), 0), ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+        ('TOPPADDING', (0, 0), (-1, -1), 0), ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+    ]))
+    return [
+        Paragraph(format_persian_text('فایل بافت'), title_style),
+        wrapper,
+        Spacer(1, 8),
+    ]
+
 
 def generate_page_one_content(order, machine_data):
     story = []

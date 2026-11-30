@@ -346,6 +346,14 @@ setupCustomerPhotoUpload();
         previewId: 'createCorelPreview',
         mode: 'create',
     });
+    const textureImages = setupCorelFiles({
+        kind: 'texture_image',
+        buttonId: 'createUploadTextureImageBtn',
+        pickerId: 'createTextureImagePicker',
+        storedInputId: 'createTextureImageFiles',
+        previewId: 'createTextureImagePreview',
+        mode: 'create',
+    });
     const texture = setupTextureTable({
         bodyId: 'createTextureBody',
         addBtnId: 'createAddTextureRowBtn',
@@ -367,6 +375,7 @@ setupCustomerPhotoUpload();
     if (createModalEl) {
         createModalEl.addEventListener('hidden.bs.modal', () => {
             if (corel) corel.reset();
+            if (textureImages) textureImages.reset();
             if (texture) texture.reset();
         });
     }

@@ -23,6 +23,18 @@ logging.basicConfig(level=logging.INFO)
 # Add these constants at the top of the file
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
+# Design section: allowed extensions per kind of file
+#   corel         -> images and .cdr files
+#   texture       -> .upt files only (the table is only for files)
+#   texture_image -> images (pictures of the texture)
+# .cdr / .upt files are not images and can be bigger.
+DESIGN_KIND_EXTENSIONS = {
+    'corel': ALLOWED_EXTENSIONS | {'cdr'},
+    'texture': {'upt'},
+    'texture_image': ALLOWED_EXTENSIONS,
+}
+LARGE_FILE_EXTENSIONS = {'cdr', 'upt'}
+MAX_LARGE_FILE_SIZE = 50 * 1024 * 1024  # 50MB
 UPLOAD_FOLDER = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'static', 'uploads', 'orders')
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 # Corel and texture (بافت) files of the design section
@@ -985,7 +997,7 @@ def upload_design_file(order_id: int, kind: str, row_index, file, row_label=None
         if not order:
             return False, {"error": "Order not found"}
 
-        if kind not in (OrderDesignFile.KIND_COREL, OrderDesignFile.KIND_TEXTURE):
+        if kind not in DESIGN_KIND_EXTENSIONS:
             return False, {"error": "Invalid file kind"}
 
         if kind == OrderDesignFile.KIND_TEXTURE:
@@ -1008,8 +1020,9 @@ def upload_design_file(order_id: int, kind: str, row_index, file, row_label=None
         # keep a readable name from the original upload in that case.
         display_name = os.path.basename(file.filename.replace('\\', '/')).strip() or original_filename
         extension = (display_name.rsplit('.', 1)[-1].lower() if '.' in display_name else '')
-        if not extension or extension not in ALLOWED_EXTENSIONS:
-            return False, {"error": f"File type not allowed. Allowed types: {', '.join(sorted(ALLOWED_EXTENSIONS))}"}
+        allowed_extensions = set(DESIGN_KIND_EXTENSIONS[kind])
+        if not extension or extension not in allowed_extensions:
+            return False, {"error": f"File type not allowed. Allowed types: {', '.join(sorted(allowed_extensions))}"}
 
         os.makedirs(DESIGN_UPLOAD_FOLDER, exist_ok=True)
         unique_filename = f"{uuid.uuid4().hex}.{extension}"
@@ -1017,9 +1030,10 @@ def upload_design_file(order_id: int, kind: str, row_index, file, row_label=None
         file.save(saved_path)
 
         file_size = os.path.getsize(saved_path)
-        if file_size > MAX_FILE_SIZE:
+        size_limit = MAX_LARGE_FILE_SIZE if extension in LARGE_FILE_EXTENSIONS else MAX_FILE_SIZE
+        if file_size > size_limit:
             _remove_file_quietly(saved_path)
-            return False, {"error": f"File too large. Maximum size is {MAX_FILE_SIZE // 1024 // 1024}MB"}
+            return False, {"error": f"File too large. Maximum size is {size_limit // 1024 // 1024}MB"}
 
         design_file = OrderDesignFile(
             order_id=order_id,
@@ -1096,7 +1110,8 @@ def delete_design_file(file_id: int) -> Tuple[bool, Dict[str, Any]]:
 def _save_design_files_from_request(order_id: int, files, form_data=None) -> None:
     """
     Save the design files posted with the new order form:
-      corel_files          -> corel files
+      corel_files          -> corel files (images or .cdr)
+      texture_image_files  -> pictures of the texture
       texture_files_<n>    -> files of one texture table row (rows are numbered 1.. in field order)
       texture_label_<n>    -> the "ردیف" text the user typed for that row
     """
@@ -1107,6 +1122,12 @@ def _save_design_files_from_request(order_id: int, files, form_data=None) -> Non
             success, response = upload_design_file(order_id, OrderDesignFile.KIND_COREL, None, file)
             if not success:
                 print(f"Warning: Failed to upload corel file {file.filename}: {response.get('error')}")
+
+    for file in files.getlist('texture_image_files'):
+        if file and file.filename:
+            success, response = upload_design_file(order_id, OrderDesignFile.KIND_TEXTURE_IMAGE, None, file)
+            if not success:
+                print(f"Warning: Failed to upload texture image {file.filename}: {response.get('error')}")
 
     row_fields = []
     for key in files.keys():

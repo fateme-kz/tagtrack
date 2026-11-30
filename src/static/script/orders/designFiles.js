@@ -1,7 +1,9 @@
 // Design section files shared by the "new order" and "edit order" forms:
-//   * Corel files   (فایل کرل): a button, images with a hover delete button
-//   * Texture table (فایل بافت): rows with a number and a file cell; the cell opens the file
-//     manager, shows only the file names, and a click on a name opens the image.
+//   * Corel files   (فایل کرل): a button, images / .cdr files with a hover delete button and the
+//                    file name beside each; texture pictures (عکس بافت) work the same way
+//   * Texture table (فایل بافت): rows with a size label (سایزبندی) and a file cell; the cell opens
+//     the file manager (.upt files only), shows only the file names, and a click on a name
+//     downloads the file.
 //
 // mode 'create': files stay in the browser and are posted with the order form
 //                (hidden inputs `corel_files` and `texture_files_<n>`).
@@ -12,6 +14,39 @@ const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 function defaultOnError(message) {
     alert(message);
+}
+
+const MAX_LARGE_FILE_SIZE = 50 * 1024 * 1024; // .cdr / .upt files
+
+const isImageName = name => /\.(png|jpe?g|gif|webp)$/i.test(name || '');
+
+// Texture table: only .upt files
+function isValidTextureFile(file, onError) {
+    if (!/\.upt$/i.test(file.name || '')) {
+        onError('فقط فایل upt در جدول بافت قابل آپلود است.');
+        return false;
+    }
+    if (file.size > MAX_LARGE_FILE_SIZE) {
+        onError('حجم هر فایل upt باید کمتر از ۵۰ مگابایت باشد.');
+        return false;
+    }
+    return true;
+}
+
+// Corel files: images or .cdr files
+function isValidCorelFile(file, onError) {
+    if (/\.cdr$/i.test(file.name || '')) {
+        if (file.size > MAX_LARGE_FILE_SIZE) {
+            onError('حجم هر فایل cdr باید کمتر از ۵۰ مگابایت باشد.');
+            return false;
+        }
+        return true;
+    }
+    if (!isImageName(file.name)) {
+        onError('فقط عکس یا فایل cdr قابل آپلود است.');
+        return false;
+    }
+    return isValidImage(file, onError);
 }
 
 function isValidImage(file, onError) {
@@ -63,9 +98,13 @@ async function deleteDesignFile(fileId) {
 }
 
 // ---------------------------------------------------------------------------
-// Corel files
+// Corel files (kind 'corel': images or .cdr) and texture pictures (kind 'texture_image': images).
+// Every uploaded file is shown as a small picture with its name beside it; the name opens the file
+// (a .cdr file cannot be shown in the browser, so it is downloaded instead).
 // ---------------------------------------------------------------------------
 export function setupCorelFiles(options) {
+    const kind = options.kind || 'corel';
+    const validate = kind === 'corel' ? isValidCorelFile : isValidImage;
     const button = document.getElementById(options.buttonId);
     const picker = document.getElementById(options.pickerId);
     const preview = document.getElementById(options.previewId);
@@ -85,21 +124,40 @@ export function setupCorelFiles(options) {
         storedInput.files = data.files;
     }
 
-    function buildThumb(imageUrl, name, onRemove) {
+    function buildThumb(fileUrl, name, onRemove) {
+        const item = document.createElement('div');
+        item.className = 'design-file-item';
         const thumb = document.createElement('div');
         thumb.className = 'customer-photo-thumb';
-        const img = document.createElement('img');
-        img.src = imageUrl;
-        img.alt = name;
+        if (isImageName(name)) {
+            const img = document.createElement('img');
+            img.src = fileUrl;
+            img.alt = name;
+            thumb.appendChild(img);
+        } else {
+            const icon = document.createElement('div');
+            icon.className = 'design-file-icon';
+            icon.innerHTML = '<i class="fas fa-file"></i>';
+            thumb.appendChild(icon);
+        }
         const removeBtn = document.createElement('button');
         removeBtn.type = 'button';
         removeBtn.className = 'photo-delete';
         removeBtn.setAttribute('aria-label', 'حذف فایل');
         removeBtn.innerHTML = '<i class="fas fa-trash"></i>';
-        removeBtn.addEventListener('click', () => onRemove(thumb, removeBtn));
-        thumb.appendChild(img);
+        removeBtn.addEventListener('click', () => onRemove(item, removeBtn));
         thumb.appendChild(removeBtn);
-        return thumb;
+        const link = document.createElement('a');
+        link.className = 'design-file-name';
+        link.href = fileUrl;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.title = name;
+        link.textContent = name;
+        if (!isImageName(name)) link.setAttribute('download', name);
+        item.appendChild(thumb);
+        item.appendChild(link);
+        return item;
     }
 
     function renderSelected() {
@@ -137,14 +195,14 @@ export function setupCorelFiles(options) {
         const files = Array.from(picker.files || []);
         picker.value = '';
         for (const file of files) {
-            if (!isValidImage(file, onError)) continue;
+            if (!validate(file, onError)) continue;
             if (mode === 'create') {
                 selected.push(file);
             } else {
                 const orderId = options.getOrderId();
                 if (!orderId) continue;
                 try {
-                    appendSaved(await uploadDesignFile(orderId, 'corel', file));
+                    appendSaved(await uploadDesignFile(orderId, kind, file));
                 } catch (error) {
                     onError(error.message);
                 }
@@ -234,12 +292,12 @@ export function setupTextureTable(options) {
         row.innerHTML = `
             <td style="width: 110px;">
                 <input type="text" class="form-control form-control-sm text-center texture-row-label"
-                       maxlength="100" placeholder="ردیف" aria-label="ردیف"${labelName}>
+                       maxlength="100" placeholder="سایزبندی" aria-label="سایزبندی"${labelName}>
             </td>
             <td class="texture-file-cell" tabindex="0" role="button" aria-label="انتخاب فایل">
                 <span class="texture-files"></span>
                 <span class="texture-hint text-muted small"></span>
-                <input type="file" class="d-none texture-picker" accept="image/*" multiple>
+                <input type="file" class="d-none texture-picker" accept=".upt" multiple>
                 ${storedField}
             </td>
             <td class="text-center" style="width: 56px;">
@@ -323,7 +381,7 @@ export function setupTextureTable(options) {
             const files = Array.from(picker.files || []);
             picker.value = '';
             for (const file of files) {
-                if (!isValidImage(file, onError)) continue;
+                if (!isValidTextureFile(file, onError)) continue;
                 if (mode === 'create') {
                     row._files.push(file);
                     addLocalChip(file);

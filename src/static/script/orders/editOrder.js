@@ -43,6 +43,15 @@ export function initEditOrder() {
         getOrderId,
         onError: onDesignError,
     });
+    const textureImages = setupCorelFiles({
+        kind: 'texture_image',
+        buttonId: 'editUploadTextureImageBtn',
+        pickerId: 'editTextureImagePicker',
+        previewId: 'editTextureImagePreview',
+        mode: 'edit',
+        getOrderId,
+        onError: onDesignError,
+    });
     const texture = setupTextureTable({
         bodyId: 'editTextureBody',
         addBtnId: 'editAddTextureRowBtn',
@@ -128,6 +137,7 @@ export function initEditOrder() {
                     document.getElementById('editOrderForm').dataset.orderId = currentOrderId;
                     renderCustomerPhotos(order.images);
                     if (corel) corel.load(order.corel_files);
+                    if (textureImages) textureImages.load(order.texture_images);
                     if (texture) texture.load(order.texture_rows);
                     editForm.action = `/orders/${currentOrderId}`;
                     editModal.show();
@@ -203,6 +213,7 @@ export function initEditOrder() {
         if (sizing) sizing.reset();
         if (roll) roll.reset();
         if (corel) corel.reset();
+        if (textureImages) textureImages.reset();
         if (texture) texture.reset();
         const picker = document.getElementById('editCustomerPhotoPicker');
         if (picker) picker.value = '';

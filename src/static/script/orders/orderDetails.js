@@ -1,3 +1,6 @@
+// Texture (بافت) table: rows per half-page table before the rows continue in the next table
+const TEXTURE_ROWS_PER_TABLE = 10;
+
 export function initOrderDetails() {
     const detailModal = new bootstrap.Modal(document.getElementById('orderDetailsModal'));
 
@@ -106,8 +109,11 @@ export function initOrderDetails() {
                         const textureRows = Array.isArray(order.texture_rows) ? order.texture_rows : [];
                         const corelWrapper = document.getElementById('detail-corel-wrapper');
                         const corelBox = document.getElementById('detail-corel-container');
+                        const textureImages = Array.isArray(order.texture_images) ? order.texture_images : [];
+                        const textureImagesWrapper = document.getElementById('detail-texture-images-wrapper');
+                        const textureImagesBox = document.getElementById('detail-texture-images-container');
                         const textureWrapper = document.getElementById('detail-texture-wrapper');
-                        const textureBody = document.getElementById('detail-texture-body');
+                        const textureTables = document.getElementById('detail-texture-tables');
                         const makeLink = (file) => {
                             const a = document.createElement('a');
                             a.href = `/orders/design-files/${file.id}`;
@@ -115,36 +121,69 @@ export function initOrderDetails() {
                             a.rel = 'noopener';
                             return a;
                         };
-                        corelBox.innerHTML = '';
-                        corelFiles.forEach(file => {
-                            const a = makeLink(file);
-                            const img = document.createElement('img');
-                            img.src = `/orders/design-files/${file.id}`;
-                            img.alt = file.original_filename || '';
-                            img.className = 'rounded border';
-                            img.style.cssText = 'width:110px;height:110px;object-fit:cover;';
-                            a.appendChild(img);
-                            corelBox.appendChild(a);
-                        });
-                        textureBody.innerHTML = '';
-                        textureRows.forEach(r => {
-                            const tr = document.createElement('tr');
-                            const num = document.createElement('td');
-                            num.className = 'text-center';
-                            num.textContent = r.row_label || '-';
-                            const cell = document.createElement('td');
-                            (r.files || []).forEach(file => {
-                                const a = makeLink(file);
-                                a.className = 'd-block';
-                                a.textContent = file.original_filename || file.filename;
-                                cell.appendChild(a);
+                        // A picture (or a file icon for .cdr) with the file name beside it; the name opens the file
+                        const fillFileList = (box, files) => {
+                            box.innerHTML = '';
+                            files.forEach(file => {
+                                const name = file.original_filename || file.filename || '';
+                                const item = document.createElement('div');
+                                item.className = 'design-file-item';
+                                const thumb = document.createElement('div');
+                                thumb.className = 'customer-photo-thumb';
+                                if (/\.(png|jpe?g|gif|webp)$/i.test(name)) {
+                                    const img = document.createElement('img');
+                                    img.src = `/orders/design-files/${file.id}`;
+                                    img.alt = name;
+                                    thumb.appendChild(img);
+                                } else {
+                                    const icon = document.createElement('div');
+                                    icon.className = 'design-file-icon';
+                                    icon.innerHTML = '<i class="fas fa-file"></i>';
+                                    thumb.appendChild(icon);
+                                }
+                                const link = makeLink(file);
+                                link.className = 'design-file-name';
+                                link.textContent = name;
+                                item.append(thumb, link);
+                                box.appendChild(item);
                             });
-                            tr.append(num, cell);
-                            textureBody.appendChild(tr);
-                        });
+                        };
+                        fillFileList(corelBox, corelFiles);
+                        fillFileList(textureImagesBox, textureImages);
+                        // Half-page wide tables: when a table is full, the rows continue in the table next to it
+                        textureTables.innerHTML = '';
+                        for (let start = 0; start < textureRows.length; start += TEXTURE_ROWS_PER_TABLE) {
+                            const col = document.createElement('div');
+                            col.className = 'texture-table-col';
+                            const table = document.createElement('table');
+                            table.className = 'table table-bordered table-sm align-middle mb-0';
+                            const head = document.createElement('thead');
+                            head.className = 'table-light';
+                            head.innerHTML = '<tr><th class="text-center" style="width: 40%;">سایزبندی</th><th>فایل</th></tr>';
+                            const body = document.createElement('tbody');
+                            textureRows.slice(start, start + TEXTURE_ROWS_PER_TABLE).forEach(r => {
+                                const tr = document.createElement('tr');
+                                const num = document.createElement('td');
+                                num.className = 'text-center';
+                                num.textContent = r.row_label || '-';
+                                const cell = document.createElement('td');
+                                (r.files || []).forEach(file => {
+                                    const a = makeLink(file);
+                                    a.className = 'd-block';
+                                    a.textContent = file.original_filename || file.filename;
+                                    cell.appendChild(a);
+                                });
+                                tr.append(num, cell);
+                                body.appendChild(tr);
+                            });
+                            table.append(head, body);
+                            col.appendChild(table);
+                            textureTables.appendChild(col);
+                        }
                         corelWrapper.classList.toggle('d-none', corelFiles.length === 0);
+                        textureImagesWrapper.classList.toggle('d-none', textureImages.length === 0);
                         textureWrapper.classList.toggle('d-none', textureRows.length === 0);
-                        designSection.classList.toggle('d-none', corelFiles.length === 0 && textureRows.length === 0);
+                        designSection.classList.toggle('d-none', corelFiles.length === 0 && textureImages.length === 0 && textureRows.length === 0);
                     }
                     // Handle images display
                     const imagesContainer = document.getElementById('detail-images-container');

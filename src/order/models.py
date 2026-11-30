@@ -156,6 +156,7 @@ class Order(db.Model):
             "order_files": [f.to_dict() for f in self.files] if self.files else [],
             "is_priority": bool(self.is_priority),
             "corel_files": [f.to_dict() for f in self.design_files if f.kind == 'corel'],
+            "texture_images": [f.to_dict() for f in self.design_files if f.kind == 'texture_image'],
             "texture_rows": self.get_texture_rows(),
             "has_sizing": bool(self.has_sizing),
             "is_roll": bool(self.is_roll) if self.is_roll is not None else True,
@@ -231,12 +232,14 @@ class OrderDesignFile(db.Model):
     """
     An image uploaded in the design section of an order.
     kind 'corel'   : the corel files (a flat list of images)
-    kind 'texture' : the files of the texture (بافت) table; row_index is the table row
+    kind 'texture' : the files (.upt) of the texture (بافت) table; row_index is the table row
+    kind 'texture_image': pictures of the texture, uploaded beside the corel files (a flat list)
     """
     __tablename__ = 'order_design_files'
 
     KIND_COREL = 'corel'
     KIND_TEXTURE = 'texture'
+    KIND_TEXTURE_IMAGE = 'texture_image'
 
     id = db.Column(db.Integer, primary_key=True)
     order_id = db.Column(db.Integer, db.ForeignKey('orders.id'), nullable=False, index=True)

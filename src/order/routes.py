@@ -460,10 +460,13 @@ def serve_design_file(file_id):
             return jsonify({"error": "File not found"}), 404
         if not os.path.exists(design_file.file_path):
             return jsonify({"error": "File not found on disk"}), 404
+        # Images open in the browser; other files (.upt) cannot be shown, so they are downloaded
+        is_image = (design_file.mime_type or '').startswith('image/')
         return send_file(
             design_file.file_path,
-            mimetype=design_file.mime_type,
-            as_attachment=False
+            mimetype=design_file.mime_type if is_image else 'application/octet-stream',
+            as_attachment=not is_image,
+            download_name=design_file.original_filename
         )
     except Exception as e:
         print(f"Error in serve_design_file: {str(e)}")

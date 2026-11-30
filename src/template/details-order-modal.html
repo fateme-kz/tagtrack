@@ -207,20 +207,19 @@
                         <h6 class="mb-0"><i class="fas fa-palette me-2"></i>فایل‌های طراحی</h6>
                     </div>
                     <div class="card-body">
-                        <div id="detail-corel-wrapper" class="mb-4 d-none">
-                            <div class="text-muted small mb-2">فایل کرل</div>
-                            <div id="detail-corel-container" class="d-flex flex-wrap gap-2"></div>
+                        <div class="row g-3 mb-4">
+                            <div id="detail-corel-wrapper" class="col-md-6 d-none">
+                                <div class="text-muted small mb-2">فایل کرل</div>
+                                <div id="detail-corel-container"></div>
+                            </div>
+                            <div id="detail-texture-images-wrapper" class="col-md-6 d-none">
+                                <div class="text-muted small mb-2">عکس بافت</div>
+                                <div id="detail-texture-images-container"></div>
+                            </div>
                         </div>
                         <div id="detail-texture-wrapper" class="d-none">
                             <div class="text-muted small mb-2">فایل بافت</div>
-                            <div class="table-responsive">
-                                <table class="table table-bordered table-sm align-middle mb-0">
-                                    <thead class="table-light">
-                                        <tr><th class="text-center" style="width: 72px;">ردیف</th><th>فایل</th></tr>
-                                    </thead>
-                                    <tbody id="detail-texture-body"></tbody>
-                                </table>
-                            </div>
+                            <div id="detail-texture-tables" class="texture-tables"></div>
                         </div>
                     </div>
                 </div>

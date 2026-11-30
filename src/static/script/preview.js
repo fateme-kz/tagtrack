@@ -86,19 +86,33 @@ document.querySelectorAll('.preview-btn').forEach(btn => {
                 let designHtml = '';
                 const corelFiles = Array.isArray(order.corel_files) ? order.corel_files : [];
                 const textureRows = Array.isArray(order.texture_rows) ? order.texture_rows : [];
-                if (corelFiles.length > 0) {
-                    designHtml += `<div class="mb-2"><div class="small text-muted">فایل کرل</div><div class="row g-2">` +
-                        corelFiles.map(f => `<div class="col-4"><a href="/orders/design-files/${f.id}" target="_blank" rel="noopener">
-                            <img src="/orders/design-files/${f.id}" alt="${escapeHtml(f.original_filename)}" class="img-fluid rounded" style="height:80px;object-fit:cover;"></a></div>`).join('') +
-                        `</div></div>`;
+                const textureImages = Array.isArray(order.texture_images) ? order.texture_images : [];
+                const fileListHtml = (files) => files.map(f => {
+                    const name = f.original_filename || f.filename || '';
+                    const thumb = /\.(png|jpe?g|gif|webp)$/i.test(name)
+                        ? `<img src="/orders/design-files/${f.id}" alt="${escapeHtml(name)}">`
+                        : `<div class="design-file-icon"><i class="fas fa-file"></i></div>`;
+                    return `<div class="design-file-item"><div class="customer-photo-thumb">${thumb}</div>
+                        <a class="design-file-name" href="/orders/design-files/${f.id}" target="_blank" rel="noopener">${escapeHtml(name)}</a></div>`;
+                }).join('');
+                if (corelFiles.length > 0 || textureImages.length > 0) {
+                    designHtml += `<div class="row g-2 mb-2">` +
+                        (corelFiles.length > 0 ? `<div class="col-6"><div class="small text-muted">فایل کرل</div>${fileListHtml(corelFiles)}</div>` : '') +
+                        (textureImages.length > 0 ? `<div class="col-6"><div class="small text-muted">عکس بافت</div>${fileListHtml(textureImages)}</div>` : '') +
+                        `</div>`;
                 }
                 if (textureRows.length > 0) {
-                    designHtml += `<div class="small text-muted">فایل بافت</div>
-                        <table class="table table-bordered table-sm align-middle mb-0"><thead class="table-light"><tr><th class="text-center">ردیف</th><th>فایل</th></tr></thead><tbody>` +
-                        textureRows.map(r => `<tr><td class="text-center">${escapeHtml(r.row_label || null)}</td><td>` +
-                            (r.files || []).map(f => `<a href="/orders/design-files/${f.id}" target="_blank" rel="noopener" class="d-block">${escapeHtml(f.original_filename)}</a>`).join('') +
-                            `</td></tr>`).join('') +
-                        `</tbody></table>`;
+                    // Half-page wide tables: when a table is full the rows continue in the table next to it
+                    const ROWS_PER_TABLE = 10;
+                    let tablesHtml = '';
+                    for (let start = 0; start < textureRows.length; start += ROWS_PER_TABLE) {
+                        tablesHtml += `<div class="texture-table-col"><table class="table table-bordered table-sm align-middle mb-0"><thead class="table-light"><tr><th class="text-center" style="width:40%;">سایزبندی</th><th>فایل</th></tr></thead><tbody>` +
+                            textureRows.slice(start, start + ROWS_PER_TABLE).map(r => `<tr><td class="text-center">${escapeHtml(r.row_label || '-')}</td><td>` +
+                                (r.files || []).map(f => `<a href="/orders/design-files/${f.id}" target="_blank" rel="noopener" class="d-block">${escapeHtml(f.original_filename)}</a>`).join('') +
+                                `</td></tr>`).join('') +
+                            `</tbody></table></div>`;
+                    }
+                    designHtml += `<div class="small text-muted">فایل بافت</div><div class="texture-tables">${tablesHtml}</div>`;
                 }
                 previewContent.innerHTML = `
                     <h5 class="mb-2">${order.form_number ?? '-'}</h5>
