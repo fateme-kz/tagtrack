@@ -100,10 +100,10 @@
                                 </div>
                                 <div class="col-12">
                                     <div class="form-check form-switch">
-                                        <input class="form-check-input" type="checkbox" id="editIsRoll" name="edit-is_roll" value="1" checked>
+                                        <input class="form-check-input" type="checkbox" id="editIsRoll" name="edit-is_roll" value="1">
                                         <label class="form-check-label fw-bold" for="editIsRoll">رول هست؟</label>
                                     </div>
-                                    <div id="editRollDetails" class="d-none mt-3">
+                                    <div id="editRollDetails" class="mt-3">
                                         <div class="row g-3">
                                             <div class="col-md-6">
                                                 <div class="form-floating">
@@ -250,7 +250,16 @@
                                         </div>
                                         <div class="col-md-3">
                                             <div class="form-floating">
-                                                <input type="number" class="form-control cut-field" id="edit_fabric_cut" name="fabric_cut" readonly>
+                                                <select class="form-select" id="edit_fabric_cut" name="fabric_cut">
+                                                    <option value="5.1">5.1</option>
+                                                    <option value="5.6">5.6</option>
+                                                    <option value="6.6">6.6</option>
+                                                    <option value="7.6">7.6</option>
+                                                    <option value="8.6">8.6</option>
+                                                    <option value="9.6">9.6</option>
+                                                    <option value="__other__">سایر</option>
+                                                </select>
+                                                <input type="number" class="form-control d-none" id="edit_fabric_cut_custom" step="any" inputmode="decimal" placeholder="برش را وارد کنید">
                                                 <label for="edit_fabric_cut">برش</label>
                                             </div>
                                         </div>
@@ -468,19 +477,4 @@ document.addEventListener('DOMContentLoaded', function() {
     // Initialize progress bar
     updateProgress();
 });
-function calculateCut() {
-        const heightSelect = document.getElementById('edit_height');
-        const heightValue = heightSelect.value === '__other__'
-            ? document.getElementById('edit_height_custom').value
-            : heightSelect.value;
-        const height = parseFloat(heightValue) || 0;
-        const cut = height + 1.6;
-        document.getElementById('edit_fabric_cut').value = cut.toFixed(2);
-    }
-    const heightInput = document.getElementById('edit_height');
-    if (heightInput) {
-        heightInput.addEventListener('change', calculateCut);
-        calculateCut();
-}
-
 </script>

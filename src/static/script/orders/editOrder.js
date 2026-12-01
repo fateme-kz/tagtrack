@@ -22,7 +22,14 @@ export function initEditOrder() {
         density: setupCustomNumericSelect({ selectId: 'edit_fabric_density', inputId: 'edit_fabric_density_custom', fieldName: 'fabric_density' }),
         width: setupCustomNumericSelect({ selectId: 'edit_width', inputId: 'edit_width_custom', fieldName: 'width' }),
         height: setupCustomNumericSelect({ selectId: 'edit_height', inputId: 'edit_height_custom', fieldName: 'height' }),
+        cut: setupCustomNumericSelect({ selectId: 'edit_fabric_cut', inputId: 'edit_fabric_cut_custom', fieldName: 'fabric_cut' }),
     };
+
+    // Changing the height suggests a new cut (height + 1.6); the cut can still be changed by hand or set to "سایر".
+    document.getElementById('edit_height')?.addEventListener('change', () => {
+        const height = parseFloat(dimensionInputs.height?.getValue()) || 0;
+        dimensionInputs.cut?.setValue((height + 1.6).toFixed(2));
+    });
 
     const sizing = setupSizingTable({
         checkboxId: 'editHasSizing',
@@ -84,12 +91,13 @@ export function initEditOrder() {
                     document.getElementById('edit_customer_name').value = order.customer_name || '';
                     document.getElementById('edit_sketch_name').value = order.sketch_name || '';
                     dimensionInputs.density?.setValue(order.fabric_density);
-                    document.getElementById('edit_fabric_cut').value = order.fabric_cut || '';
                     dimensionInputs.width?.setValue(order.width);
                     dimensionInputs.height?.setValue(order.height);
                     ['edit_fabric_density', 'edit_width', 'edit_height'].forEach((id) => {
                         document.getElementById(id).dispatchEvent(new Event('change'));
                     });
+                    // The saved cut wins over the height suggestion made by the change events above
+                    dimensionInputs.cut?.setValue(order.fabric_cut);
                     document.getElementById('edit_quantity').value = order.quantity || '';
                     document.getElementById('edit_total_length_meters').value = order.total_length_meters || '';
                     document.getElementById('edit_fusing_type').value = order.fusing_type || '';

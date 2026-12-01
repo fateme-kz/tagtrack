@@ -128,22 +128,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // JalaliDatePicker will be automatically initialized for all inputs with data-jdp attribute
 
-    // Calculate cut functionality (the existing formula remains unchanged).
-    function calculateCut() {
-        const heightSelect = document.getElementById('height');
-        const heightValue = heightSelect.value === '__other__'
-            ? document.getElementById('height_custom').value
-            : heightSelect.value;
-        const height = parseFloat(heightValue) || 0;
-        const cut = height + 1.6;
-        document.getElementById('fabric_cut').value = cut.toFixed(2);
-    }
-    const heightInput = document.getElementById('height');
-    if (heightInput) {
-        heightInput.addEventListener('change', calculateCut);
-        calculateCut();
-    }
-
     // Dropdown functionality for lamination
     const dropdownButton = document.getElementById("laminationDropdown");
     const hiddenInput = document.getElementById("lamination_type");
@@ -291,13 +275,14 @@ export function initAddOrder() {
         density: setupCustomNumericSelect({ selectId: 'fabric_density', inputId: 'fabric_density_custom', fieldName: 'fabric_density' }),
         width: setupCustomNumericSelect({ selectId: 'width', inputId: 'width_custom', fieldName: 'width' }),
         height: setupCustomNumericSelect({ selectId: 'height', inputId: 'height_custom', fieldName: 'height' }),
+        cut: setupCustomNumericSelect({ selectId: 'fabric_cut', inputId: 'fabric_cut_custom', fieldName: 'fabric_cut' }),
     };
 
-    // Calculate cut functionality (the existing formula remains unchanged).
+    // The cut is suggested from the height (formula: height + 1.6); it can still be changed by hand or set to "سایر".
     function calculateCut() {
         const height = parseFloat(dimensionInputs.height?.getValue() ?? document.getElementById('height').value) || 0;
         const cut = height + 1.6;
-        document.getElementById('fabric_cut').value = cut.toFixed(2);
+        dimensionInputs.cut?.setValue(cut.toFixed(2));
     }
     const heightInput = document.getElementById('height');
     if (heightInput) {

@@ -1,6 +1,6 @@
 // Roll switch (رول هست؟) shared by the "new order" and "edit order" forms.
-// ON (default): the order is a roll and the four print/finishing boxes are hidden.
-// OFF: the four boxes (آهار، برش، پرس، چسب) are shown.
+// ON: the order is a roll and the four print/finishing boxes are hidden.
+// OFF (default): the four boxes (آهار، برش، پرس، چسب) are shown.
 
 export function setupRollSwitch(options) {
     const checkbox = document.getElementById(options.checkboxId);
@@ -21,9 +21,9 @@ export function setupRollSwitch(options) {
             checkbox.checked = isRoll !== false;
             apply();
         },
-        // Back to the default state (roll)
+        // Back to the default state (not a roll)
         reset() {
-            checkbox.checked = true;
+            checkbox.checked = false;
             apply();
         },
     };
