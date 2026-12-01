@@ -561,9 +561,7 @@ def generate_page_one_content(order, machine_data):
     note_label = ParagraphStyle('NoteLabel', fontName='Vazir', fontSize=9, alignment=TA_RIGHT, textColor=grey)
     note_text = ParagraphStyle('NoteText', fontName='Vazir', fontSize=10, alignment=TA_RIGHT, leading=13)
     notes = [
-        ("مشخصات طراحی", order.design_specification),
         ("یادداشت‌های دفتر", order.office_notes),
-        ("یادداشت‌های کارخانه", order.factory_notes),
         ("یادداشت مشتری به دفتر", order.customer_note_to_office),
     ]
     note_rows = [[Paragraph(_persian_block(text, 110), note_text), Paragraph(_escape(format_persian_text(label)), note_label)] for label, text in notes]
@@ -575,7 +573,7 @@ def generate_page_one_content(order, machine_data):
         ('TOPPADDING', (0,0), (-1,-1), 3), ('BOTTOMPADDING', (0,0), (-1,-1), 3),
         ('LEFTPADDING', (0,0), (-1,-1), 4), ('RIGHTPADDING', (0,0), (-1,-1), 4),
     ]))
-    story.extend(_section_title_table("یادداشت‌ها و مشخصات", notes_table, frame_w))
+    story.extend(_section_title_table("توضیحات", notes_table, frame_w))
 
     return story
 

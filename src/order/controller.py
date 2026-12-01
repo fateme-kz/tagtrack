@@ -213,9 +213,7 @@ def add_order(form_data: Dict[str, Any], files=None) -> Tuple[bool, Dict[str, An
             exit_from_factory_date=exit_from_factory_date,
             sketch_name=form_data.get('sketch_name'),
             file_name=form_data.get('file_name'),
-            design_specification=form_data.get('design_specification'),
             office_notes=form_data.get('office_notes'),
-            factory_notes=form_data.get('factory_notes'),
             customer_note_to_office=form_data.get('customer_note_to_office'),
             fusing_type=None if is_roll else form_data.get('fusing_type'),
             lamination_type=None if is_roll else form_data.get('lamination_type'),
@@ -588,9 +586,7 @@ def duplicate_order(order_id):
             'sketch_name': original_order.get('sketch_name'),
             'file_name': original_order.get('file_name'),
             'status': 'Pending',
-            'design_specification': original_order.get('design_specification'),
             'office_notes': original_order.get('office_notes'),
-            'factory_notes': original_order.get('factory_notes'),
             'customer_note_to_office': original_order.get('customer_note_to_office')
         }
 

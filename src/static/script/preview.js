@@ -157,9 +157,7 @@ document.querySelectorAll('.preview-btn').forEach(btn => {
                     <div class="row mb-2">
                         <div class="col-12"><strong>ثبت‌کننده:</strong> ${order.created_by_username ?? '-'}</div>
                     </div>
-                    <div class="mb-2"><strong>مشخصات طراحی:</strong> <div>${order.design_specification ?? '-'}</div></div>
                     <div class="mb-2"><strong>یادداشت دفتر:</strong> <div>${order.office_notes ?? '-'}</div></div>
-                    <div class="mb-2"><strong>یادداشت کارخانه:</strong> <div>${order.factory_notes ?? '-'}</div></div>
                     <div class="mb-2"><strong>یادداشت مشتری به دفتر:</strong> <div>${order.customer_note_to_office ?? '-'}</div></div>
                     <div class="mb-2"><strong>مقادیر:</strong> ${valuesHtml}</div>
                     ${sizingHtml ? `<div class="mb-2"><strong>سایزبندی:</strong> ${sizingHtml}</div>` : ''}

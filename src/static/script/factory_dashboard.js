@@ -122,7 +122,6 @@ document.addEventListener('DOMContentLoaded', function() {
         document.getElementById('modal-order-id').value = order.id;
         document.getElementById('modal-update-stage').value = order.current_stage || '';
         document.getElementById('modal-progress-percentage').value = progressPercentage;
-        document.getElementById('modal-factory-notes').value = order.factory_notes || '';
 
         // Invoice Form - Set order ID for invoice generation
         document.querySelector('#factoryInvoiceForm input[name="order_id"]').value = order.id;
@@ -258,7 +257,7 @@ document.addEventListener('DOMContentLoaded', function() {
             // Create a plain object to hold all data
             const payload = {};
 
-            // Add basic form fields (like current_stage, progress_percentage, factory_notes)
+            // Add basic form fields (like current_stage, progress_percentage)
             new FormData(orderDetailForm).forEach((value, key) => {
                 if (key !== 'job_metrics' && key !== 'machine_data' && key !== 'production_duration') { // Exclude array fields handled separately
                     payload[key] = value;

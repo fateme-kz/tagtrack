@@ -60,19 +60,6 @@ export function initEditOrder() {
         onError: onDesignError,
     });
 
-    // An upload in the design section may change the status and the exit-from-office date on the server
-    document.addEventListener('design-order-updated', (event) => {
-        const info = event.detail || {};
-        const statusSelect = document.getElementById('edit_status');
-        if (statusSelect && info.status && Array.from(statusSelect.options).some(o => o.value === info.status)) {
-            statusSelect.value = info.status;
-        }
-        const officeDate = document.getElementById('edit_exit_from_office_date');
-        if (officeDate && info.exit_from_office_date) {
-            officeDate.value = convertToJalali(info.exit_from_office_date) || officeDate.value;
-        }
-    });
-
     // Handle edit button click
     document.querySelectorAll('.edit-order-btn').forEach(button => {
         button.addEventListener('click', function() {
@@ -110,12 +97,7 @@ export function initEditOrder() {
                     document.getElementById('edit_cut_type').value = order.cut_type || '';
                     document.getElementById('edit_label_type').value = order.label_type || '';
                     document.getElementById('editIsPriority').checked = !!order.is_priority;
-                    document.getElementById('edit_exit_from_office_date').value = convertToJalali(order.exit_from_office_date) || '';
-                    document.getElementById('edit_exit_from_factory_date').value = convertToJalali(order.exit_from_factory_date) || '';
-                    document.getElementById('edit_status').value = order.status || 'Pending';
-                    document.getElementById('edit_design_specification').value = order.design_specification || '';
                     document.getElementById('edit_office_notes').value = order.office_notes || '';
-                    document.getElementById('edit_factory_notes').value = order.factory_notes || '';
                     document.getElementById('edit_customer_note_to_office').value = order.customer_note_to_office || '';
                     // Populate Order Values (مقادیر)
                     const valueInputs = document.querySelectorAll('input[name="edit-values[]"]');

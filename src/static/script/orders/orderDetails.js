@@ -64,9 +64,7 @@ export function initOrderDetails() {
                     setTextContent('detail-lamination-type', order.lamination_type);
                     setTextContent('detail-cut-type', order.cut_type);
                     setTextContent('detail-label-type', order.label_type);
-                    setTextContent('detail-design-specification', order.design_specification);
                     setTextContent('detail-office-notes', order.office_notes);
-                    setTextContent('detail-factory-notes', order.factory_notes);
                     setTextContent('detail-customer-note-to-office', order.customer_note_to_office);
                     const priorityEl = document.getElementById('detail-priority');
                     if (priorityEl) {

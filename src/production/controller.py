@@ -90,7 +90,6 @@ def update_order_production_status(order_id: int, form_data: Dict[str, Any], use
 
         current_stage = form_data.get('current_stage')
         progress_percentage = form_data.get('progress_percentage')
-        factory_notes = form_data.get('factory_notes')
         job_metrics_data = form_data.get('job_metrics', [])
         machine_data = form_data.get('machine_data', [])
         production_duration = form_data.get('production_duration')
@@ -117,8 +116,6 @@ def update_order_production_status(order_id: int, form_data: Dict[str, Any], use
                 order.progress_percentage = int(progress_percentage)
             except ValueError:
                 return False, {"error": "Invalid progress percentage"}
-        if factory_notes is not None:
-            order.factory_notes = str(factory_notes).strip()
         
         if production_duration is not None:
             order.production_duration = str(production_duration).strip()

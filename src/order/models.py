@@ -47,9 +47,7 @@ class Order(db.Model):
     quantity = db.Column(db.Integer)
     total_length_meters = db.Column(db.Float)
 
-    design_specification = db.Column(db.Text)
     office_notes = db.Column(db.Text)
-    factory_notes = db.Column(db.Text)
 
     fusing_type = db.Column(db.String(50))         # e.g. قالب تکرار, قالب جدید
     lamination_type = db.Column(db.String(50))    # e.g. براق, مات
@@ -128,9 +126,7 @@ class Order(db.Model):
             "height": self.height,
             "quantity": self.quantity,
             "total_length_meters": self.total_length_meters,
-            "design_specification": self.design_specification,
             "office_notes": self.office_notes,
-            "factory_notes": self.factory_notes,
             "fusing_type": self.fusing_type,
             "lamination_type": self.lamination_type,
             "cut_type": self.cut_type,

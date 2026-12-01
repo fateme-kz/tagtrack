@@ -26,16 +26,6 @@
                                 <i class="fas fa-ruler-combined me-2"></i>طراحی
                             </button>
                         </li>
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link" id="edit-dates-tab" data-bs-toggle="tab" data-bs-target="#edit-dates" type="button" role="tab">
-                                <i class="fas fa-calendar-alt me-2"></i>تاریخ‌ها و وضعیت
-                            </button>
-                        </li>
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link" id="edit-notes-tab" data-bs-toggle="tab" data-bs-target="#edit-notes" type="button" role="tab">
-                                <i class="fas fa-sticky-note me-2"></i>یادداشت‌ها
-                            </button>
-                        </li>
                     </ul>
 
                     <!-- Tab Content -->
@@ -381,60 +371,6 @@
                             </div>
                         </div>
 
-                        <!-- Dates & Status Tab -->
-                        <div class="tab-pane fade" id="edit-dates" role="tabpanel">
-                            <div class="row g-4">
-                                <div class="col-md-6">
-                                    <div class="form-floating">
-                                        <input type="text" class="form-control" id="edit_created_at" name="created_at" data-jdp>
-                                        <label for="edit_created_at">تاریخ ثبت</label>
-                                    </div>
-                                </div>
-                                <div class="col-md-6">
-                                    <div class="form-floating">
-                                        <input type="text" class="form-control" id="edit_exit_from_office_date" name="exit_from_office_date" data-jdp>
-                                        <label for="edit_exit_from_office_date">تاریخ خروج از دفتر</label>
-                                    </div>
-                                </div>
-                                <div class="col-md-6">
-                                    <div class="form-floating">
-                                        <input type="text" class="form-control" id="edit_exit_from_factory_date" name="exit_from_factory_date" data-jdp>
-                                        <label for="edit_exit_from_factory_date">تاریخ خروج از کارخانه</label>
-                                    </div>
-                                </div>
-                                <div class="col-md-6">
-                                    <div class="form-floating">
-                                        <select class="form-select" id="edit_status" name="status">
-                                            <option value="Pending">سفارش</option>
-                                            <option value="Design">طراحی</option>
-                                            <option value="In Progress">در حال تولید</option>
-                                            <option value="Completed">تکمیل شده</option>
-                                        </select>
-                                        <label for="edit_status">وضعیت</label>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Notes Tab -->
-                        <div class="tab-pane fade" id="edit-notes" role="tabpanel">
-                            <div class="row g-4">
-                                <div class="col-md-6">
-                                    <div class="form-floating">
-                                        <textarea class="form-control" id="edit_design_specification" name="design_specification" style="height: 100px"></textarea>
-                                        <label for="edit_design_specification">مشخصات طراحی</label>
-                                    </div>
-                                </div>
-
-
-                                <div class="col-md-6">
-                                    <div class="form-floating">
-                                        <textarea class="form-control" id="edit_factory_notes" name="factory_notes" style="height: 100px"></textarea>
-                                        <label for="edit_factory_notes">توضیحات کارخانه</label>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
 
                     </div>
                 </div>
