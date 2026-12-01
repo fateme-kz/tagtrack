@@ -493,11 +493,11 @@ def generate_page_one_content(order, machine_data):
     ], frame_w), frame_w))
 
     # 2. Fabric & dimensions
-    story.extend(_section_title_table("پارچه و ابعاد", _label_value_grid([
-        ("تراکم پارچه", order.fabric_density or '-'),
-        ("کد برش پارچه", order.fabric_cut or '-'),
+    story.extend(_section_title_table("ابعاد", _label_value_grid([
+        ("تراکم", order.fabric_density or '-'),
+        ("برش", order.fabric_cut or '-'),
         ("عرض", order.width or '-'),
-        ("ارتفاع", order.height or '-'),
+        ("طول", order.height or '-'),
         ("تعداد", order.quantity or '-'),
         ("طول کل (متر)", order.total_length_meters or '-'),
     ], frame_w), frame_w))
@@ -530,9 +530,9 @@ def generate_page_one_content(order, machine_data):
 
     # 4. Print & finishing: a roll order only says "roll"; otherwise only the chosen values
     if order.is_roll is not False:
-        story.extend(_section_title_table("چاپ و جزئیات تکمیلی", _label_value_grid([("نوع سفارش", "رول")], frame_w), frame_w))
+        story.extend(_section_title_table("خدمات", _label_value_grid([("نوع سفارش", "رول")], frame_w), frame_w))
     else:
-        story.extend(_section_title_table("چاپ و جزئیات تکمیلی", _label_value_grid([
+        story.extend(_section_title_table("خدمات", _label_value_grid([
             ("نوع آهار", order.label_type or '-'),
             ("نوع برش", order.cut_type or '-'),
             ("نوع پرس", order.lamination_type or '-'),
