@@ -6,15 +6,15 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.colors import black, white, grey
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageTemplate, Frame, PageBreak, NextPageTemplate
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageTemplate, Frame, PageBreak, NextPageTemplate, Image
 from reportlab.lib.enums import TA_RIGHT, TA_CENTER, TA_LEFT
 from reportlab.lib.units import cm
 import arabic_reshaper
 from bidi.algorithm import get_display
 import io
-from datetime import datetime
+from datetime import datetime, date
 from typing import Tuple, Dict, Any
-from src.order.models import Order, OrderValue, OrderFile
+from src.order.models import Order, OrderValue
 import traceback
 import os
 import jdatetime
@@ -99,6 +99,10 @@ def to_persian_date(value=None, fmt='%Y/%m/%d'):
         if isinstance(value, str):
             value = parser.parse(value)
 
+        if isinstance(value, date) and not isinstance(value, datetime):
+            # Date columns (e.g. exit dates) come as plain dates, not datetimes
+            value = datetime(value.year, value.month, value.day)
+
         if isinstance(value, datetime):
             jalali = jdatetime.datetime.fromgregorian(datetime=value)
             date_str = jalali.strftime(fmt)
@@ -144,7 +148,9 @@ def generate_order_pdf(order_id: int) -> Tuple[bool, Dict[str, Any]]:
         def build_story(scale):
             story = []
             story.extend(generate_page_one_content(order, machine_data))
+            story.extend(generate_files_section(order))
             story.extend(generate_texture_section(order))
+            story.extend(generate_order_info_section(order))
             story.extend(generate_job_metrics_section(order, job_metrics))
             second_page = generate_page_two_content(order, job_metrics, production_steps)
             if FIT_EVERYTHING_ON_ONE_PAGE:
@@ -199,7 +205,9 @@ def generate_order_pdf(order_id: int) -> Tuple[bool, Dict[str, Any]]:
             """Only the flowables of the order page (what has to fit on the first page)."""
             story = []
             story.extend(generate_page_one_content(order, machine_data))
+            story.extend(generate_files_section(order))
             story.extend(generate_texture_section(order))
+            story.extend(generate_order_info_section(order))
             story.extend(generate_job_metrics_section(order, job_metrics))
             if FIT_EVERYTHING_ON_ONE_PAGE:
                 story.extend(generate_page_two_content(order, job_metrics, production_steps))
@@ -246,6 +254,27 @@ def generate_order_pdf(order_id: int) -> Tuple[bool, Dict[str, Any]]:
         traceback.print_exc()
         return False, {"error": f"Failed to generate PDF: {str(e)}"}
 
+def _norm_option(value):
+    """Normalize a stored option value so 'چسب دوطرفه' / ' چسب دو طرفه ' / ك vs ک compare equal."""
+    text = str(value or '').strip().lower()
+    for ch in ('\u200c', ' ', '\u200f', '\u200e'):
+        text = text.replace(ch, '')
+    return text.replace('ي', 'ی').replace('ك', 'ک')
+
+
+def _option_selected(option_value, stored):
+    option = _norm_option(option_value)
+    saved = _norm_option(stored)
+    return bool(saved) and (saved == option or (len(option) >= 3 and option in saved))
+
+
+# (label shown on the PDF, value saved by the order form). Same options as the order form.
+AHAR_OPTIONS = [("نرم", "نرم"), ("متوسط", "متوسط"), ("خشک", "خشک"), ("بدون آهار", "بدون آهار")]
+CUT_OPTIONS = [("تا از بغل", "تاازبغل"), ("تا از وسط", "تا از وسط"), ("دانه‌ای", "دانه"), ("لیزر", "لیزر"), ("برش یک طرف زیاد", "برش یک طرف زیاد")]
+PRESS_OPTIONS = [("براق", "براق"), ("برجسته و براق - قالب جدید", "قالب جدید"), ("برجسته و براق - قالب تکراری", "قالب تکراری")]
+GLUE_OPTIONS = [("چسب دوطرفه", "چسب دوطرفه"), ("چسب حرارتی", "چسب حرارتی")]
+
+
 def _stretch_table_widths(flowable, factor):
     """Multiply the fixed column widths of a table (and of tables inside its cells) by factor."""
     if isinstance(flowable, Table):
@@ -264,6 +293,56 @@ FIT_EVERYTHING_ON_ONE_PAGE = False
 
 # Rows of one فایل بافت table; when it is full the rows continue in a second table beside it
 TEXTURE_ROWS_PER_TABLE = 10
+
+
+def _thumb_cell(file_obj, caption_style):
+    """A small picture (images only) with the file name under it."""
+    name = getattr(file_obj, 'original_filename', None) or getattr(file_obj, 'filename', '') or ''
+    path = getattr(file_obj, 'file_path', None)
+    safe_name = name.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+    caption = Paragraph(format_persian_text(safe_name), caption_style)
+    cell = []
+    if path and os.path.exists(path) and name.lower().rsplit('.', 1)[-1] in ('png', 'jpg', 'jpeg', 'gif', 'webp'):
+        try:
+            cell.append(Image(path, width=2.2*cm, height=2.2*cm, kind='proportional'))
+        except Exception:
+            pass
+    cell.append(caption)
+    return cell
+
+
+def generate_files_section(order):
+    """Customer photos, Corel files (images / .cdr) and texture pictures: small pictures with their names."""
+    caption_style = ParagraphStyle('FileCaption', fontName='Vazir', fontSize=7, alignment=TA_CENTER, leading=9)
+    title_style = ParagraphStyle('FilesTitle', fontName='Vazir', fontSize=11, alignment=TA_RIGHT, spaceAfter=3)
+    design_files = list(getattr(order, 'design_files', []) or [])
+    groups = [
+        ("تصاویر مشتری", list(getattr(order, 'images', []) or [])),
+        ("فایل کرل", [f for f in design_files if f.kind == 'corel']),
+        ("عکس بافت", [f for f in design_files if f.kind == 'texture_image']),
+    ]
+    story = []
+    per_row = 7
+    cell_w = (A4[0] - 3 * cm) / per_row
+    for title, files in groups:
+        if not files:
+            continue
+        story.append(Paragraph(format_persian_text(title), title_style))
+        rows = []
+        for i in range(0, len(files), per_row):
+            cells = [_thumb_cell(f, caption_style) for f in files[i:i + per_row]]
+            cells += [''] * (per_row - len(cells))
+            rows.append(list(reversed(cells)))  # RTL: the first file is on the right
+        table = Table(rows, colWidths=[cell_w] * per_row)
+        table.setStyle(TableStyle([
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'),
+            ('LEFTPADDING', (0,0), (-1,-1), 1), ('RIGHTPADDING', (0,0), (-1,-1), 1),
+            ('TOPPADDING', (0,0), (-1,-1), 1), ('BOTTOMPADDING', (0,0), (-1,-1), 3),
+        ]))
+        story.append(table)
+        story.append(Spacer(1, 4))
+    return story
 
 
 def generate_texture_section(order):
@@ -327,506 +406,190 @@ def generate_texture_section(order):
     ]
 
 
+STATUS_LABELS = {
+    'Pending': 'سفارش',
+    'Design': 'طراحی',
+    'In Progress': 'در حال تولید',
+    'Completed': 'تکمیل شده',
+    'Cancelled': 'لغو شده',
+}
+
+
+def _escape(text):
+    return str(text).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+
+
+def _persian_block(text, width=70):
+    """Long text for a Paragraph: wrapped in logical order, every line shaped on its own (RTL)."""
+    if not text or not str(text).strip():
+        return '-'
+    import textwrap
+    lines = []
+    for raw_line in str(text).splitlines() or ['']:
+        lines.extend(textwrap.wrap(raw_line, width) or [''])
+    return '<br/>'.join(_escape(format_persian_text(line)) if line else '' for line in lines)
+
+
+def _section_title_table(title, content, frame_w):
+    """A section like the cards of the order details: a dark title bar and the content under it."""
+    title_style = ParagraphStyle('SectionBar', fontName='Vazir', fontSize=10, alignment=TA_RIGHT, textColor=white)
+    bar = Table([[Paragraph(_escape(format_persian_text(title)), title_style)]], colWidths=[frame_w])
+    bar.setStyle(TableStyle([
+        ('BACKGROUND', (0,0), (-1,-1), grey),
+        ('TOPPADDING', (0,0), (-1,-1), 2), ('BOTTOMPADDING', (0,0), (-1,-1), 2),
+        ('RIGHTPADDING', (0,0), (-1,-1), 6),
+    ]))
+    return [bar, content, Spacer(1, 6)]
+
+
+def _label_value_grid(pairs, frame_w):
+    """pairs: list of (label, value); two pairs per row, laid out right to left."""
+    label_style = ParagraphStyle('GridLabel', fontName='Vazir', fontSize=9, alignment=TA_RIGHT, textColor=grey)
+    value_style = ParagraphStyle('GridValue', fontName='Vazir', fontSize=10, alignment=TA_RIGHT, leading=13)
+    rows = []
+    for i in range(0, len(pairs), 2):
+        row = []
+        chunk = pairs[i:i + 2]
+        # columns from left to right: value2, label2, value1, label1
+        for label, value in reversed(chunk + [('', '')] * (2 - len(chunk))):
+            row.append(Paragraph(_persian_block(value, 40), value_style))
+            row.append(Paragraph(_escape(format_persian_text(label)) if label else '', label_style))
+        rows.append(row)
+    lw, vw = 3.0 * cm, frame_w / 2 - 3.0 * cm
+    table = Table(rows, colWidths=[vw, lw, vw, lw])
+    table.setStyle(TableStyle([
+        ('BOX', (0,0), (-1,-1), 0.5, black),
+        ('LINEBELOW', (0,0), (-1,-2), 0.25, colors.lightgrey),
+        ('VALIGN', (0,0), (-1,-1), 'TOP'),
+        ('TOPPADDING', (0,0), (-1,-1), 3), ('BOTTOMPADDING', (0,0), (-1,-1), 3),
+        ('LEFTPADDING', (0,0), (-1,-1), 4), ('RIGHTPADDING', (0,0), (-1,-1), 4),
+    ]))
+    return table
+
+
 def generate_page_one_content(order, machine_data):
+    """
+    The order page, in the same order and with the same sections as the order details preview:
+    customer info, fabric & dimensions, sizing, print & finishing (only the chosen values),
+    colors, notes. The design files and the order info follow (see build_story).
+    """
+    frame_w = A4[0] - 3 * cm
     story = []
 
-    # 1. Top-Center Title - "به نام خدا" (In the name of God)
-    # Large font (≈16 pt), centered, about 2 cm tall
-    header_style = ParagraphStyle(
-        'Header',
-        fontName='Vazir',
-        fontSize=16,
-        alignment=TA_CENTER,
-        spaceAfter=8,
-        spaceBefore=8
-    )
-    story.append(Paragraph(format_persian_text("به نام خدا"), header_style))
-    story.append(Spacer(1, 8))
+    header_style = ParagraphStyle('Header', fontName='Vazir', fontSize=16, alignment=TA_CENTER, spaceAfter=6, spaceBefore=2)
+    story.append(Paragraph(_escape(format_persian_text("به نام خدا")), header_style))
 
-    # 2. First Info Row - Form style with dotted lines
-    form_info_style = ParagraphStyle(
-        'FormInfo',
-        fontName='Vazir',
-        fontSize=12,
-        alignment=TA_RIGHT,
-        spaceAfter=8,
-        spaceBefore=8
-    )
-    
-    form_number = str(order.form_number) if order.form_number else '...................'
-    form_date = to_persian_date(order.created_at) if order.created_at else '...................'
-    customer_name = order.customer_name if order.customer_name else '...................'
-    
-    # Use table layout for better spacing control - single row with three columns
-    form_info_data = [
-        [format_persian_text("شماره فرم:"), format_persian_text("تاریخ فرم:"), format_persian_text("نام مشتری:")],
-        [format_persian_text(form_number), format_persian_text(form_date), format_persian_text(customer_name)]
-    ]
-    
-    form_info_table = Table(form_info_data, colWidths=[5*cm, 5*cm, 6*cm])
-    form_info_table.setStyle(TableStyle([
-        ('FONTNAME', (0,0), (-1,-1), 'Vazir'),
-        ('FONTSIZE', (0,0), (-1,-1), 12),
-        ('ALIGN', (0,0), (-1,-1), 'RIGHT'),
-        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 4),
-        ('TOPPADDING', (0,0), (-1,-1), 4),
-        ('LEFTPADDING', (0,0), (-1,-1), 4),
-        ('RIGHTPADDING', (0,0), (-1,-1), 4),
-        ('DIRECTION', (0,0), (-1,-1), 'RTL'),
-    ]))
-    story.append(form_info_table)
-    story.append(Spacer(1, 8))
+    # 1. Customer info
+    form_date = to_persian_date(order.created_at) if order.created_at else '-'
+    story.extend(_section_title_table("اطلاعات مشتری", _label_value_grid([
+        ("نام مشتری", order.customer_name or '-'),
+        ("شماره فرم", order.form_number or '-'),
+        ("نام طرح", order.sketch_name or '-'),
+        ("تاریخ فرم", form_date),
+        ("اولویت", "دارد" if order.is_priority else "ندارد"),
+        ("وضعیت", STATUS_LABELS.get(order.status, order.status or '-')),
+        ("تاریخ خروج از دفتر", to_persian_date(order.exit_from_office_date)),
+        ("تاریخ خروج از کارخانه", to_persian_date(order.exit_from_factory_date)),
+    ], frame_w), frame_w))
 
-    designer_raw = order.sketch_name if order.sketch_name else '-'
-    designer_data = [[format_persian_text(f"نام طرح: {designer_raw}")]]
-    designer_table = Table(designer_data, colWidths=[12*cm])  # Reduced width to center it
-    designer_table.setStyle(TableStyle([
-        ('FONTNAME', (0,0), (-1,-1), 'Vazir'),
-        ('FONTSIZE', (0,0), (-1,-1), 12),
-        ('ALIGN', (0,0), (-1,-1), 'RIGHT'),
-        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 2),
-        ('TOPPADDING', (0,0), (-1,-1), 2),
-        ('LEFTPADDING', (0,0), (-1,-1), 2*cm),  # Add left padding to move it forward
-        ('RIGHTPADDING', (0,0), (-1,-1), 2*cm),  # Add right padding for centering
-    ]))
-    story.append(designer_table)
-    
-    # Single thin underline spanning the same width as the text
-    underline_table = Table([['']], colWidths=[12*cm], rowHeights=[0.1*cm])
-    underline_table.setStyle(TableStyle([
-        ('LINEBELOW', (0,0), (0,0), 1, black),
-        ('LEFTPADDING', (0,0), (-1,-1), 2*cm),  # Match the text positioning
-        ('RIGHTPADDING', (0,0), (-1,-1), 2*cm),
-    ]))
-    story.append(underline_table)
-    story.append(Spacer(1, 8))
+    # 2. Fabric & dimensions
+    story.extend(_section_title_table("پارچه و ابعاد", _label_value_grid([
+        ("تراکم پارچه", order.fabric_density or '-'),
+        ("کد برش پارچه", order.fabric_cut or '-'),
+        ("عرض", order.width or '-'),
+        ("ارتفاع", order.height or '-'),
+        ("تعداد", order.quantity or '-'),
+        ("طول کل (متر)", order.total_length_meters or '-'),
+    ], frame_w), frame_w))
 
-    # 4. Dual-Column Block (side-by-side)
-    # Left block (≈8 cm wide): Exit dates
-    exit_data = [
-        [format_persian_text(to_persian_date(order.exit_from_factory_date)), format_persian_text("خروج از کارخانه:")],
-        [format_persian_text(to_persian_date(order.exit_from_office_date)), format_persian_text("خروج از دفتر:")]
-    ]
-    exit_table = Table(exit_data, colWidths=[3*cm, 5*cm])
-    exit_table.setStyle(TableStyle([
-        ('FONTNAME', (0,0), (-1,-1), 'Vazir'),
-        ('FONTSIZE', (0,0), (-1,-1), 10),
-        ('ALIGN', (0,0), (-1,-1), 'RIGHT'),
-        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-        ('BOX', (0,0), (-1,-1), 0.5, black),
-        ('GRID', (0,0), (-1,-1), 0.5, black),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 4),
-        ('TOPPADDING', (0,0), (-1,-1), 4),
-        ('DIRECTION', (0,0), (-1,-1), 'RTL'),
-    ]))
-
-    # Right block (≈8 cm wide): Dimensions
-    dims_data = [
-        [format_persian_text("تراکم"), format_persian_text("عرض"), 
-         format_persian_text("طول"), format_persian_text("برش")],
-        [str(order.fabric_density or '-'), str(order.width or '-'),
-         str(order.height or '-'), str(order.fabric_cut or '-')]
-    ]
-    dims_table = Table(dims_data, colWidths=[2*cm, 2*cm, 2*cm, 2*cm])
-    dims_table.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,0), grey),
-        ('TEXTCOLOR', (0,0), (-1,0), white),
-        ('FONTNAME', (0,0), (-1,-1), 'Vazir'),
-        ('FONTSIZE', (0,0), (-1,-1), 10),
-        ('ALIGN', (0,0), (-1,-1), 'RIGHT'),
-        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-        ('BOX', (0,0), (-1,-1), 0.5, black),
-        ('GRID', (0,0), (-1,-1), 0.5, black),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 4),
-        ('TOPPADDING', (0,0), (-1,-1), 4),
-        ('DIRECTION', (0,0), (-1,-1), 'RTL'),
-    ]))
-
-    # Combine left and right blocks side-by-side
-    dual_column = Table([[exit_table, dims_table]], colWidths=[8*cm, 8*cm])
-    dual_column.setStyle(TableStyle([
-        ('VALIGN', (0,0), (1,0), 'TOP'),
-        ('LEFTPADDING', (0,0), (1,0), 0),
-        ('RIGHTPADDING', (0,0), (1,0), 0),
-    ]))
-    story.append(dual_column)
-    story.append(Spacer(1, 10))
-
-    
-     # 6. Quantity & Meterage Row
-    # Line with تعداد, then small table with متر and عدد
-    # First: تعداد line
-    qty_line_style = ParagraphStyle(
-        'QuantityLine',
-        fontName='Vazir',
-        fontSize=12,
-        alignment=TA_RIGHT,
-        spaceAfter=4
-    )
-    story.append(Paragraph(format_persian_text(f"تعداد:"), qty_line_style))
-    
-    # Second: Small table with متر and عدد
-    qty_table_data = [
-        [format_persian_text("متر:"), str(order.total_length_meters or '-')],
-        [format_persian_text("عدد:"), str(order.quantity or '-')]
-    ]
-    qty_table = Table(qty_table_data, colWidths=[3*cm, 3*cm])
-    qty_table.setStyle(TableStyle([
-        ('FONTNAME', (0,0), (-1,-1), 'Vazir'),
-        ('FONTSIZE', (0,0), (-1,-1), 10),
-        ('ALIGN', (0,0), (-1,-1), 'RIGHT'),
-        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-        ('BOX', (0,0), (-1,-1), 0.5, black),
-        ('GRID', (0,0), (-1,-1), 0.5, black),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 4),
-        ('TOPPADDING', (0,0), (-1,-1), 4),
-        ('DIRECTION', (0,0), (-1,-1), 'RTL'),
-    ]))
-    # Optional sizing table (سایزبندی): shown beside the quantity box when the order has one
-    sizing_rows = list(order.sizes) if order.has_sizing else []
-    if sizing_rows:
-        sizing_data = [[format_persian_text("سایزبندی"), format_persian_text("تعداد")]]
-        for size in sizing_rows:
-            sizing_data.append([
-                format_persian_text(size.size_label or '-'),
-                str(size.quantity) if size.quantity is not None else '-'
-            ])
-        sizing_table = Table(sizing_data, colWidths=[4*cm, 2.5*cm])
-        sizing_table.setStyle(TableStyle([
-            ('FONTNAME', (0,0), (-1,-1), 'Vazir'),
-            ('FONTSIZE', (0,0), (-1,-1), 9),
-            ('ALIGN', (0,0), (-1,-1), 'CENTER'),
-            ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-            ('BOX', (0,0), (-1,-1), 0.5, black),
+    # 3. Sizing (only when the order has it): sizes across, quantities under them
+    sizes = list(order.sizes) if order.has_sizing else []
+    if sizes:
+        cell_style = ParagraphStyle('SizeCell', fontName='Vazir', fontSize=9, alignment=TA_CENTER, leading=11)
+        per_row = 10
+        col_w = frame_w / (per_row + 1)
+        data = []
+        for start in range(0, len(sizes), per_row):
+            chunk = sizes[start:start + per_row]
+            pad = [''] * (per_row - len(chunk))
+            labels = [Paragraph(_escape(format_persian_text(s.size_label or '-')), cell_style) for s in chunk]
+            quantities = [Paragraph(_escape(str(s.quantity if s.quantity is not None else '-')), cell_style) for s in chunk]
+            heading_labels = Paragraph(_escape(format_persian_text("سایزبندی")), cell_style)
+            heading_quantities = Paragraph(_escape(format_persian_text("تعداد")), cell_style)
+            # right to left: heading, then the sizes; the table is drawn left to right, so reverse
+            data.append(list(reversed([heading_labels] + labels + pad)))
+            data.append(list(reversed([heading_quantities] + quantities + pad)))
+        table = Table(data, colWidths=[col_w] * (per_row + 1))
+        table.setStyle(TableStyle([
             ('GRID', (0,0), (-1,-1), 0.5, black),
-            ('BACKGROUND', (0,0), (-1,0), grey),
-            ('TEXTCOLOR', (0,0), (-1,0), white),
-            ('BOTTOMPADDING', (0,0), (-1,-1), 2),
-            ('TOPPADDING', (0,0), (-1,-1), 2),
-            ('DIRECTION', (0,0), (-1,-1), 'RTL'),
+            ('BACKGROUND', (-1,0), (-1,-1), colors.lightgrey),
+            ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
+            ('TOPPADDING', (0,0), (-1,-1), 2), ('BOTTOMPADDING', (0,0), (-1,-1), 2),
         ]))
-        qty_and_sizing = Table([[sizing_table, qty_table]], colWidths=[9*cm, 7*cm])
-        qty_and_sizing.setStyle(TableStyle([
-            ('VALIGN', (0,0), (-1,-1), 'TOP'),
-            ('LEFTPADDING', (0,0), (-1,-1), 0),
-            ('RIGHTPADDING', (0,0), (-1,-1), 0),
-        ]))
-        story.append(qty_and_sizing)
+        story.extend(_section_title_table("سایزبندی", table, frame_w))
+
+    # 4. Print & finishing: a roll order only says "roll"; otherwise only the chosen values
+    if order.is_roll is not False:
+        story.extend(_section_title_table("چاپ و جزئیات تکمیلی", _label_value_grid([("نوع سفارش", "رول")], frame_w), frame_w))
     else:
-        story.append(qty_table)
-    story.append(Spacer(1, 12))
-    # 5. Customer-Note Textarea
-    # Title above (right aligned): توضیحات مشتری به دفتر
-    notes_title_style = ParagraphStyle(
-        'NotesTitle',
-        fontName='Vazir',
-        fontSize=12,
-        alignment=TA_RIGHT,
-        spaceAfter=3
-    )
-    story.append(Paragraph(format_persian_text("توضیحات مشتری به دفتر"), notes_title_style))
+        story.extend(_section_title_table("چاپ و جزئیات تکمیلی", _label_value_grid([
+            ("نوع آهار", order.label_type or '-'),
+            ("نوع برش", order.cut_type or '-'),
+            ("نوع پرس", order.lamination_type or '-'),
+            ("چسب", order.fusing_type or '-'),
+        ], frame_w), frame_w))
 
-    # Full-width box (≈16 cm × 4 cm), single border, no shading
-    notes = format_persian_text(order.customer_note_to_office) if order.customer_note_to_office else '-'
-    notes_table = Table([[notes]], colWidths=[16*cm], rowHeights=[4*cm])
-    notes_table.setStyle(TableStyle([
-        ('FONTNAME', (0,0), (0,0), 'Vazir'),
-        ('FONTSIZE', (0,0), (0,0), 10),
-        ('ALIGN', (0,0), (0,0), 'RIGHT'),
-        ('VALIGN', (0,0), (0,0), 'TOP'),
-        ('BOX', (0,0), (-1,-1), 0.5, black),
-        ('BOTTOMPADDING', (0,0), (0,0), 8),
-        ('TOPPADDING', (0,0), (0,0), 8),
-        ('LEFTPADDING', (0,0), (0,0), 8),
-        ('RIGHTPADDING', (0,0), (0,0), 8),
-        ('DIRECTION', (0,0), (0,0), 'RTL'),
-    ]))
-    story.append(notes_table)
-    story.append(Spacer(1, 10))
-
-   
-
-    # 7. Values Table and Order Files Table (side by side)
-    # Values table: 2 rows × 8 columns with headers 1-8
-    values_headers = [str(i) for i in range(1, 9)]  # 1, 2, 3, 4, 5, 6, 7, 8
-    values_data = [values_headers]
-    
-    # Get order values for the second row
-    order_values = []
+    # 5. Colors (8 boxes)
+    color_values = []
     for i in range(1, 9):
         value = OrderValue.query.filter_by(order_id=order.id, value_index=i).first()
-        order_values.append(format_persian_text(value.value) if value and value.value else '-')
-    values_data.append(order_values)
-    
-    values_table = Table(values_data, colWidths=[1.5*cm]*8)  # 8 equal columns, smaller
-    values_table.setStyle(TableStyle([
-        ('FONTNAME', (0,0), (-1,-1), 'Vazir'),
-        ('FONTSIZE', (0,0), (-1,-1), 9),
-        ('ALIGN', (0,0), (-1,-1), 'CENTER'),
-        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-        ('BOX', (0,0), (-1,-1), 0.5, black),
+        color_values.append(format_persian_text(value.value) if value and value.value else '-')
+    cell_style = ParagraphStyle('ColorCell', fontName='Vazir', fontSize=9, alignment=TA_CENTER, leading=11)
+    color_rows = [
+        [Paragraph(str(i), cell_style) for i in range(8, 0, -1)],
+        [Paragraph(_escape(v), cell_style) for v in reversed(color_values)],
+    ]
+    color_table = Table(color_rows, colWidths=[frame_w / 8] * 8)
+    color_table.setStyle(TableStyle([
         ('GRID', (0,0), (-1,-1), 0.5, black),
-        ('BACKGROUND', (0,0), (-1,0), grey),
-        ('TEXTCOLOR', (0,0), (-1,0), white),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 3),
-        ('TOPPADDING', (0,0), (-1,-1), 3),
-        ('DIRECTION', (0,0), (-1,-1), 'RTL'),
+        ('BACKGROUND', (0,0), (-1,0), colors.lightgrey),
+        ('TOPPADDING', (0,0), (-1,-1), 2), ('BOTTOMPADDING', (0,0), (-1,-1), 2),
     ]))
+    story.extend(_section_title_table("رنگ‌بندی", color_table, frame_w))
 
-    # Order Files table: 9 rows × 2 columns with headers ردیف and فایل
-    files_headers = [format_persian_text("ردیف"), format_persian_text("فایل")]
-    files_data = [files_headers]
-    
-    # Get order files for the remaining rows
-    order_files = OrderFile.query.filter_by(order_id=order.id).all()
-    for i in range(8):  # 8 additional rows (total 9 rows)
-        if i < len(order_files):
-            file = order_files[i]
-            files_data.append([format_persian_text(file.display_name or '-'), format_persian_text(file.file_name or '-')])
-        else:
-            files_data.append(['', ''])
-    
-    files_table = Table(files_data, colWidths=[1.5*cm, 4*cm])
-    files_table.setStyle(TableStyle([
-        ('FONTNAME', (0,0), (-1,-1), 'Vazir'),
-        ('FONTSIZE', (0,0), (-1,-1), 9),
-        ('ALIGN', (0,0), (-1,-1), 'RIGHT'),
-        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
+    # 6. Notes
+    note_label = ParagraphStyle('NoteLabel', fontName='Vazir', fontSize=9, alignment=TA_RIGHT, textColor=grey)
+    note_text = ParagraphStyle('NoteText', fontName='Vazir', fontSize=10, alignment=TA_RIGHT, leading=13)
+    notes = [
+        ("مشخصات طراحی", order.design_specification),
+        ("یادداشت‌های دفتر", order.office_notes),
+        ("یادداشت‌های کارخانه", order.factory_notes),
+        ("یادداشت مشتری به دفتر", order.customer_note_to_office),
+    ]
+    note_rows = [[Paragraph(_persian_block(text, 110), note_text), Paragraph(_escape(format_persian_text(label)), note_label)] for label, text in notes]
+    notes_table = Table(note_rows, colWidths=[frame_w - 3.5 * cm, 3.5 * cm])
+    notes_table.setStyle(TableStyle([
         ('BOX', (0,0), (-1,-1), 0.5, black),
-        ('GRID', (0,0), (-1,-1), 0.5, black),
-        ('BACKGROUND', (0,0), (-1,0), grey),
-        ('TEXTCOLOR', (0,0), (-1,0), white),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 3),
-        ('TOPPADDING', (0,0), (-1,-1), 3),
-        ('DIRECTION', (0,0), (-1,-1), 'RTL'),
+        ('LINEBELOW', (0,0), (-1,-2), 0.25, colors.lightgrey),
+        ('VALIGN', (0,0), (-1,-1), 'TOP'),
+        ('TOPPADDING', (0,0), (-1,-1), 3), ('BOTTOMPADDING', (0,0), (-1,-1), 3),
+        ('LEFTPADDING', (0,0), (-1,-1), 4), ('RIGHTPADDING', (0,0), (-1,-1), 4),
     ]))
-
-    # Combine tables side by side
-    combined_tables = Table([[values_table, files_table]], colWidths=[12*cm, 5.5*cm])
-    combined_tables.setStyle(TableStyle([
-        ('VALIGN', (0,0), (1,0), 'TOP'),
-        ('LEFTPADDING', (0,0), (1,0), 0),
-        ('RIGHTPADDING', (0,0), (1,0), 0),
-    ]))
-    story.append(combined_tables)
-    
-    # Office notes in corner
-    office_notes_style = ParagraphStyle(
-        'OfficeNotes',
-        fontName='Vazir',
-        fontSize=10,
-        alignment=TA_RIGHT,
-        spaceAfter=4
-    )
-    office_notes = order.office_notes or '-'
-    story.append(Paragraph(format_persian_text(f"توضیحات دفتر به کارخانه: {office_notes}"), office_notes_style))
-    story.append(Spacer(1, 12))
-
-    # Roll orders have no print/finishing details: show a single line instead of the boxes
-    if order.is_roll is not False:
-        roll_style = ParagraphStyle(
-            'RollNote',
-            fontName='Vazir',
-            fontSize=12,
-            alignment=TA_RIGHT,
-            spaceAfter=6
-        )
-        story.append(Paragraph(format_persian_text("رول"), roll_style))
-        story.append(Spacer(1, 12))
-        return story
-
-    # 8. چاپ و تکمیل (Print and Completion) Section
-    # Section title
-    completion_title_style = ParagraphStyle(
-        'CompletionTitle',
-        fontName='Vazir',
-        fontSize=12,
-        alignment=TA_RIGHT,
-        spaceAfter=6
-    )
-    story.append(Paragraph(format_persian_text("چاپ و تکمیل"), completion_title_style))
-    
-    # Create checkboxes and options in columns with database-driven selections
-    # آهار (Finish/Sizing)
-    ahar_options = ["نرم", "متوسط", "خشک"]
-    ahar_data = [[format_persian_text("آهار"), ""]]
-    for option in ahar_options:
-        # Check if this option matches the database value
-        is_selected = order.fusing_type and option.lower() in order.fusing_type.lower()
-        checkbox = "☑" if is_selected else "☐"
-        ahar_data.append([format_persian_text(option), checkbox])
-    
-    ahar_table = Table(ahar_data, colWidths=[2.5*cm, 0.8*cm])
-    ahar_table.setStyle(TableStyle([
-        ('FONTNAME', (0,0), (-1,-1), 'Vazir'),
-        ('FONTSIZE', (0,0), (-1,-1), 8),
-        ('ALIGN', (0,0), (-1,-1), 'RIGHT'),
-        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-        ('BOX', (0,0), (-1,-1), 0.5, black),
-        ('GRID', (0,0), (-1,-1), 0.5, black),
-        ('BACKGROUND', (0,0), (-1,0), grey),
-        ('TEXTCOLOR', (0,0), (-1,0), white),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 3),
-        ('TOPPADDING', (0,0), (-1,-1), 3),
-        ('LEFTPADDING', (0,0), (-1,-1), 2),
-        ('RIGHTPADDING', (0,0), (-1,-1), 2),
-        ('DIRECTION', (0,0), (-1,-1), 'RTL'),
-    ]))
-    
-    # برش (Cut/Cutting)
-    cut_options = ["برش مغل", "برش دانه ای (قطع)", "برش لیزر", "برش یک طرف زیاد"]
-    cut_data = [[format_persian_text("برش"), ""]]
-    for option in cut_options:
-        # Check if this option matches the database value
-        is_selected = order.cut_type and option.lower() in order.cut_type.lower()
-        checkbox = "☑" if is_selected else "☐"
-        cut_data.append([format_persian_text(option), checkbox])
-    
-    cut_table = Table(cut_data, colWidths=[2.5*cm, 0.8*cm])
-    cut_table.setStyle(TableStyle([
-        ('FONTNAME', (0,0), (-1,-1), 'Vazir'),
-        ('FONTSIZE', (0,0), (-1,-1), 8),
-        ('ALIGN', (0,0), (-1,-1), 'RIGHT'),
-        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-        ('BOX', (0,0), (-1,-1), 0.5, black),
-        ('GRID', (0,0), (-1,-1), 0.5, black),
-        ('BACKGROUND', (0,0), (-1,0), grey),
-        ('TEXTCOLOR', (0,0), (-1,0), white),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 3),
-        ('TOPPADDING', (0,0), (-1,-1), 3),
-        ('LEFTPADDING', (0,0), (-1,-1), 2),
-        ('RIGHTPADDING', (0,0), (-1,-1), 2),
-        ('DIRECTION', (0,0), (-1,-1), 'RTL'),
-    ]))
-    
-    # پرس (Press/Print)
-    press_options = ["تاز وسط", "برجسته و براق", "قالب جدید", "براق"]
-    press_data = [[format_persian_text("پرس"), ""]]
-    for option in press_options:
-        # Check if this option matches the database value
-        is_selected = order.lamination_type and option.lower() in order.lamination_type.lower()
-        checkbox = "☑" if is_selected else "☐"
-        press_data.append([format_persian_text(option), checkbox])
-    
-    press_table = Table(press_data, colWidths=[2.5*cm, 0.8*cm])
-    press_table.setStyle(TableStyle([
-        ('FONTNAME', (0,0), (-1,-1), 'Vazir'),
-        ('FONTSIZE', (0,0), (-1,-1), 8),
-        ('ALIGN', (0,0), (-1,-1), 'RIGHT'),
-        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-        ('BOX', (0,0), (-1,-1), 0.5, black),
-        ('GRID', (0,0), (-1,-1), 0.5, black),
-        ('BACKGROUND', (0,0), (-1,0), grey),
-        ('TEXTCOLOR', (0,0), (-1,0), white),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 3),
-        ('TOPPADDING', (0,0), (-1,-1), 3),
-        ('LEFTPADDING', (0,0), (-1,-1), 2),
-        ('RIGHTPADDING', (0,0), (-1,-1), 2),
-        ('DIRECTION', (0,0), (-1,-1), 'RTL'),
-    ]))
-    
-    # چسب (Adhesive/Glue)
-    glue_options = ["چسب حرارتی", "چسب دو طرفه", "لانی"]
-    glue_data = [[format_persian_text("چسب"), ""]]
-    for option in glue_options:
-        # Check if this option matches the database value
-        is_selected = order.label_type and option.lower() in order.label_type.lower()
-        checkbox = "☑" if is_selected else "☐"
-        glue_data.append([format_persian_text(option), checkbox])
-    
-    glue_table = Table(glue_data, colWidths=[2.5*cm, 0.8*cm])
-    glue_table.setStyle(TableStyle([
-        ('FONTNAME', (0,0), (-1,-1), 'Vazir'),
-        ('FONTSIZE', (0,0), (-1,-1), 8),
-        ('ALIGN', (0,0), (-1,-1), 'RIGHT'),
-        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-        ('BOX', (0,0), (-1,-1), 0.5, black),
-        ('GRID', (0,0), (-1,-1), 0.5, black),
-        ('BACKGROUND', (0,0), (-1,0), grey),
-        ('TEXTCOLOR', (0,0), (-1,0), white),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 3),
-        ('TOPPADDING', (0,0), (-1,-1), 3),
-        ('LEFTPADDING', (0,0), (-1,-1), 2),
-        ('RIGHTPADDING', (0,0), (-1,-1), 2),
-        ('DIRECTION', (0,0), (-1,-1), 'RTL'),
-    ]))
-    
-    # Roll information
-    # Add tables beside each other
-    # Combine tables horizontally
-    completion_tables = Table([[ahar_table, cut_table, press_table, glue_table]], 
-                             colWidths=[4*cm, 4*cm, 4*cm, 4*cm])
-    completion_tables.setStyle(TableStyle([
-        ('VALIGN', (0,0), (3,0), 'TOP'),
-        ('LEFTPADDING', (0,0), (3,0), 0),
-        ('RIGHTPADDING', (0,0), (3,0), 0),
-    ]))
-    story.append(completion_tables)
-    story.append(Spacer(1, 12))
-    
-    # Add selected options as text with checkboxes
-    selected_options = []
-    
-    # Check آهار options
-    if order.fusing_type:
-        for option in ahar_options:
-            if option.lower() in order.fusing_type.lower():
-                selected_options.append(f"☑️{option}")
-    
-    # Check برش options
-    if order.cut_type:
-        for option in cut_options:
-            if option.lower() in order.cut_type.lower():
-                selected_options.append(f"☑️{option}")
-    
-    # Check پرس options
-    if order.lamination_type:
-        for option in press_options:
-            if option.lower() in order.lamination_type.lower():
-                selected_options.append(f"☑️{option}")
-    
-    # Check چسب options
-    if order.label_type:
-        for option in glue_options:
-            if option.lower() in order.label_type.lower():
-                selected_options.append(f"☑️{option}")
-    
-    # Display selected options from database
-    selected_values = []
-    
-    # Check آهار options
-    if order.fusing_type:
-        selected_values.append(f"☑️ آهار: {order.fusing_type}")
-    
-    # Check برش options
-    if order.cut_type:
-        selected_values.append(f"☑️ برش: {order.cut_type}")
-    
-    # Check پرس options
-    if order.lamination_type:
-        selected_values.append(f"☑️ پرس: {order.lamination_type}")
-    
-    # Check چسب options
-    if order.label_type:
-        selected_values.append(f"☑️ چسب: {order.label_type}")
-    
-    if selected_values:
-        selected_text = " | ".join(selected_values)
-        selected_style = ParagraphStyle(
-            'SelectedOptions',
-            fontName='Vazir',
-            fontSize=10,
-            alignment=TA_RIGHT,
-            spaceAfter=6
-        )
-        story.append(Paragraph(format_persian_text(f"مقادیر انتخاب شده: {selected_text}"), selected_style))
-        
-        # Add break line after مقادیر انتخاب شده
-        story.append(Spacer(1, 24))
+    story.extend(_section_title_table("یادداشت‌ها و مشخصات", notes_table, frame_w))
 
     return story
+
+
+def generate_order_info_section(order):
+    """اطلاعات سفارش: who created the order and when (last block of the order page)."""
+    frame_w = A4[0] - 3 * cm
+    creator = getattr(getattr(order, 'created_by_user', None), 'username', None) or '-'
+    created_at = to_persian_date(order.created_at) if order.created_at else '-'
+    return _section_title_table("اطلاعات سفارش", _label_value_grid([
+        ("ایجاد شده توسط", creator),
+        ("تاریخ ایجاد", created_at),
+    ], frame_w), frame_w)
+
 
 def generate_machine_table(machines):
     """Generate machine data table for a specific shift"""
