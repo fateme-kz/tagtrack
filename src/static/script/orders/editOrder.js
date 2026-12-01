@@ -163,7 +163,7 @@ export function initEditOrder() {
 
         const formData = new FormData(this); // This will now include all fields once
 
-        fetch(this.action, {
+        fetch(`/orders/${currentOrderId || this.dataset.orderId}`, {
             method: 'PATCH',
             body: formData
         })
