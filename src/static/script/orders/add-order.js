@@ -281,8 +281,8 @@ export function initAddOrder() {
     // The cut is suggested from the height (formula: height + 1.6); it can still be changed by hand or set to "سایر".
     function calculateCut() {
         const height = parseFloat(dimensionInputs.height?.getValue() ?? document.getElementById('height').value) || 0;
-        const cut = height + 1.6;
-        dimensionInputs.cut?.setValue(cut.toFixed(2));
+        // No height yet -> the cut stays empty
+        dimensionInputs.cut?.setValue(height ? (height + 1.6).toFixed(2) : '');
     }
     const heightInput = document.getElementById('height');
     if (heightInput) {

@@ -285,7 +285,7 @@ def add_order(form_data: Dict[str, Any], files=None) -> Tuple[bool, Dict[str, An
         _save_design_files_from_request(new_order.id, files, form_data)
 
         # The design section is filled -> stamp the exit-from-office date automatically
-        if _auto_set_exit_from_office_date(new_order):
+        if _auto_set_exit_from_office_date(new_order, form_data=form_data):
             db.session.commit()
 
         return True, {
@@ -538,7 +538,7 @@ def update_order_id(order_id: int, form_data: Dict[str, Any], files=None) -> Tup
                     design_file.row_label = label
 
         # A status the user changed by hand in this save is respected
-        _auto_set_exit_from_office_date(order, update_status=(order.status == old_status))
+        _auto_set_exit_from_office_date(order, update_status=(order.status == old_status), form_data=form_data)
         order.updated_at = datetime.utcnow()
         db.session.commit()
         return True, {
@@ -948,9 +948,40 @@ def _copy_design_file_on_disk(source_path: str, original_filename: str):
 IRAN_TZ = timezone(timedelta(hours=3, minutes=30))  # Tehran, no daylight saving
 
 
-def _design_section_filled(order) -> bool:
-    """The design section counts as filled once a Corel/texture file exists or a color value was entered."""
+def _posted_design_input(form_data) -> bool:
+    """
+    True when the submitted form itself already has something in the design section: a color value
+    or a texture-table label (the "ردیف" text), even before any file is uploaded.
+    """
+    if not form_data:
+        return False
+    for key in ('edit-values[]', 'values[]', 'values'):
+        raw = form_data.get(key)
+        if isinstance(raw, str):
+            raw = [raw]
+        if raw and any(v is not None and str(v).strip() for v in raw):
+            return True
+    for key in ('fabric_density', 'width', 'height', 'fabric_cut'):
+        if str(form_data.get(key) or '').strip():
+            return True
+    for key, value in form_data.items():
+        if re.fullmatch(r'texture_label_\d+', str(key)) and value is not None and str(value).strip():
+            return True
+    return False
+
+
+def _design_section_filled(order, form_data=None) -> bool:
+    """
+    The design section counts as filled as soon as ANY part of it has something: a Corel file,
+    a texture picture, a texture-table file, a color value, a dimension or a texture row label.
+    A section where nothing was entered (the default) is not filled.
+    """
     if OrderDesignFile.query.filter_by(order_id=order.id).first() is not None:
+        return True
+    if _posted_design_input(form_data):
+        return True
+    # Dimensions (ابعاد) are empty by default, so any value there means the designer filled them
+    if any(v not in (None, '') for v in (order.fabric_density, order.width, order.height, order.fabric_cut)):
         return True
     return any(
         v.value and str(v.value).strip()
@@ -958,7 +989,7 @@ def _design_section_filled(order) -> bool:
     )
 
 
-def _auto_set_exit_from_office_date(order, update_status: bool = True) -> bool:
+def _auto_set_exit_from_office_date(order, update_status: bool = True, form_data=None) -> bool:
     """
     Automatic things that happen when the design section gets filled (nothing is committed here):
       - "تاریخ خروج از دفتر" is set to today (Tehran date) if it is still empty. A date that is
@@ -968,7 +999,7 @@ def _auto_set_exit_from_office_date(order, update_status: bool = True) -> bool:
         (used when the user picked a status by hand in the same save).
     Returns True when something was changed.
     """
-    if order is None or not _design_section_filled(order):
+    if order is None or not _design_section_filled(order, form_data):
         return False
     changed = False
     if not order.exit_from_office_date:

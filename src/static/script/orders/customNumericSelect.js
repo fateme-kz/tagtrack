@@ -46,7 +46,9 @@ export function setupCustomNumericSelect({ selectId, inputId, fieldName }) {
                 select.value = '__other__';
                 input.value = normalized;
             } else {
-                select.selectedIndex = -1;
+                // Nothing chosen: show the empty option (the default state)
+                const blank = Array.from(select.options).findIndex(option => option.value === '');
+                select.selectedIndex = blank;
                 input.value = '';
             }
             syncMode();

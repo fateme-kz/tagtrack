@@ -28,7 +28,7 @@ export function initEditOrder() {
     // Changing the height suggests a new cut (height + 1.6); the cut can still be changed by hand or set to "سایر".
     document.getElementById('edit_height')?.addEventListener('change', () => {
         const height = parseFloat(dimensionInputs.height?.getValue()) || 0;
-        dimensionInputs.cut?.setValue((height + 1.6).toFixed(2));
+        dimensionInputs.cut?.setValue(height ? (height + 1.6).toFixed(2) : '');
     });
 
     const sizing = setupSizingTable({
