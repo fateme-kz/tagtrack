@@ -141,18 +141,17 @@ def generate_order_pdf(order_id: int) -> Tuple[bool, Dict[str, Any]]:
         
         print(f"Found {len(job_metrics)} job metrics, {len(machine_data)} machine records, {len(production_steps)} production steps")
         
-        # The order page (order information + فایل بافت + شاخص کار) must fit on ONE A4 page.
+        # The order page (order information + files + فایل بافت) must fit on ONE A4 page; شاخص کار is on page 2.
         # It is laid out on a virtual page that is 1/scale times bigger than A4 and drawn scaled
         # down by `scale` (1 = no shrinking). With FIT_EVERYTHING_ON_ONE_PAGE the production page
         # (machine data, invoice, production steps) is squeezed onto the same page too.
-        def build_story(scale):
+        def build_story(scale, photo_h):
             story = []
             story.extend(generate_page_one_content(order, machine_data))
-            story.extend(generate_files_section(order))
+            story.extend(generate_files_section(order, customer_img_h=photo_h, img_w_factor=1 / scale))
             story.extend(generate_texture_section(order))
             story.extend(generate_order_info_section(order))
-            story.extend(generate_job_metrics_section(order, job_metrics))
-            second_page = generate_page_two_content(order, job_metrics, production_steps)
+            second_page = generate_job_metrics_section(order, job_metrics) + generate_page_two_content(order, job_metrics, production_steps)
             if FIT_EVERYTHING_ON_ONE_PAGE:
                 story.extend(second_page)
             if scale < 1:
@@ -173,7 +172,7 @@ def generate_order_pdf(order_id: int) -> Tuple[bool, Dict[str, Any]]:
             canvas.rect(1 * cm, 1 * cm, A4[0] - 2 * cm, A4[1] - 2 * cm)
             canvas.restoreState()
 
-        def render(scale):
+        def render(scale, photo_h):
             buffer = io.BytesIO()
 
             def draw_scaled_page(canvas, doc):
@@ -198,43 +197,67 @@ def generate_order_pdf(order_id: int) -> Tuple[bool, Dict[str, Any]]:
             )
             doc = SimpleDocTemplate(buffer, pagesize=A4)
             doc.addPageTemplates([fit_template, plain_template])
-            doc.build(build_story(scale))
+            doc.build(build_story(scale, photo_h))
             return buffer, doc.page
 
-        def order_page_flowables(scale):
-            """Only the flowables of the order page (what has to fit on the first page)."""
+        def order_page_flowables(scale, customer_img_h=None):
+            """
+            Only the flowables of the order page (what has to fit on the first page).
+            customer_img_h=None leaves the customer photos out (used to measure the rest).
+            """
             story = []
             story.extend(generate_page_one_content(order, machine_data))
-            story.extend(generate_files_section(order))
+            if customer_img_h is None:
+                story.extend(generate_files_section(order, include_customer=False, img_w_factor=1 / scale))
+            else:
+                story.extend(generate_files_section(order, customer_img_h=customer_img_h, img_w_factor=1 / scale))
             story.extend(generate_texture_section(order))
             story.extend(generate_order_info_section(order))
-            story.extend(generate_job_metrics_section(order, job_metrics))
             if FIT_EVERYTHING_ON_ONE_PAGE:
+                story.extend(generate_job_metrics_section(order, job_metrics))
                 story.extend(generate_page_two_content(order, job_metrics, production_steps))
             if scale < 1:
                 for flowable in story:
                     _stretch_table_widths(flowable, 1 / scale)
             return story
 
-        # Estimate the scale from the height of the content laid out at the scaled width
+        def measure(flowables, scale):
+            return sum(f.wrap(frame_w / scale, 10000 * cm)[1] for f in flowables)
+
+        # 1) Scale from the text part of the page only (the customer photos are sized afterwards)
         scale = 1.0
         for _ in range(5):
-            heights = 0
-            for flowable in order_page_flowables(scale):
-                heights += flowable.wrap(frame_w / scale, 10000 * cm)[1]
+            heights = measure(order_page_flowables(scale), scale)
             if not heights or heights * scale <= frame_h:
                 break  # fits at this scale
             scale = max(0.3, frame_h / heights)
         if scale < 1:
             scale = round(scale * 0.97, 3)  # small safety margin (paragraph spacing is not measured)
 
+        # 2) The customer photos get all the room that is left on the page (big and clear)
+        MAX_PHOTO_H, MIN_PHOTO_H = 14 * cm, 4 * cm
+        photo_h = MIN_PHOTO_H
+        if _files_groups(order):
+            text_h = measure(order_page_flowables(scale), scale)
+            room = frame_h / scale - text_h - 10
+            photo_h = max(MIN_PHOTO_H, min(MAX_PHOTO_H, 5 * cm))
+            for _ in range(4):
+                with_photos = measure(order_page_flowables(scale, photo_h), scale)
+                rows = max(1, _files_band_rows(order))
+                photo_h = max(MIN_PHOTO_H, min(MAX_PHOTO_H, photo_h + (frame_h / scale - with_photos - 10) / rows))
+            if frame_h / scale - measure(order_page_flowables(scale, photo_h), scale) < 0:
+                # Even the smallest photos do not fit: shrink the whole page a little more
+                heights = measure(order_page_flowables(scale, photo_h), scale)
+                scale = round(max(0.3, frame_h / heights) * 0.97, 3)
+
         # Safety net: shrink a little more until the order page really is a single page
         expected_pages = 1 if FIT_EVERYTHING_ON_ONE_PAGE else 2
-        pdf_buffer, pages = render(scale)
+        pdf_buffer, pages = render(scale, photo_h)
         attempts = 0
         while pages > expected_pages and attempts < 8:
-            scale = round(scale * 0.94, 3)
-            pdf_buffer, pages = render(scale)
+            photo_h = max(MIN_PHOTO_H, photo_h * 0.9)
+            scale = round(scale * 0.96, 3)
+            pdf_buffer, pages = render(scale, photo_h)
             attempts += 1
         print(f"PDF layout: scale {scale}, pages {pages}")
         pdf_buffer.seek(0)
@@ -291,12 +314,19 @@ def _stretch_table_widths(flowable, factor):
 # False: the order page is one A4 page, the production page (machine data, invoice, steps) stays page 2.
 FIT_EVERYTHING_ON_ONE_PAGE = False
 
+# Page one is drawn with larger text (the whole page is still scaled to fit one A4 sheet)
+PAGE_ONE_FONT_BOOST = 1.25
+
+
+def _fs(size):
+    return round(size * PAGE_ONE_FONT_BOOST, 1)
+
 # Rows of one فایل بافت table; when it is full the rows continue in a second table beside it
 TEXTURE_ROWS_PER_TABLE = 10
 
 
-def _thumb_cell(file_obj, caption_style):
-    """A small picture (images only) with the file name under it."""
+def _thumb_cell(file_obj, caption_style, img_w=2.2*cm, img_h=2.2*cm):
+    """A picture (images only) with the file name under it."""
     name = getattr(file_obj, 'original_filename', None) or getattr(file_obj, 'filename', '') or ''
     path = getattr(file_obj, 'file_path', None)
     safe_name = name.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
@@ -304,45 +334,92 @@ def _thumb_cell(file_obj, caption_style):
     cell = []
     if path and os.path.exists(path) and name.lower().rsplit('.', 1)[-1] in ('png', 'jpg', 'jpeg', 'gif', 'webp'):
         try:
-            cell.append(Image(path, width=2.2*cm, height=2.2*cm, kind='proportional'))
+            cell.append(Image(path, width=img_w, height=img_h, kind='proportional'))
         except Exception:
             pass
     cell.append(caption)
     return cell
 
 
-def generate_files_section(order):
-    """Customer photos, Corel files (images / .cdr) and texture pictures: small pictures with their names."""
-    caption_style = ParagraphStyle('FileCaption', fontName='Vazir', fontSize=7, alignment=TA_CENTER, leading=9)
-    title_style = ParagraphStyle('FilesTitle', fontName='Vazir', fontSize=11, alignment=TA_RIGHT, spaceAfter=3)
+def _files_groups(order):
+    """The picture groups of the order, in reading order (right to left): customer photos, Corel, texture pictures."""
     design_files = list(getattr(order, 'design_files', []) or [])
     groups = [
-        ("تصاویر مشتری", list(getattr(order, 'images', []) or [])),
-        ("فایل کرل", [f for f in design_files if f.kind == 'corel']),
-        ("عکس بافت", [f for f in design_files if f.kind == 'texture_image']),
+        ("تصاویر مشتری", list(getattr(order, 'images', []) or []), 1),   # (title, files, column weight): equal columns
+        ("فایل کرل", [f for f in design_files if f.kind == 'corel'], 1),
+        ("عکس بافت", [f for f in design_files if f.kind == 'texture_image'], 1),
     ]
-    story = []
-    per_row = 7
-    cell_w = (A4[0] - 3 * cm) / per_row
-    for title, files in groups:
-        if not files:
-            continue
-        story.append(Paragraph(format_persian_text(title), title_style))
+    return [g for g in groups if g[1]]
+
+
+def _group_per_row(title, count, group_count):
+    """
+    Pictures side by side inside a column. The customer photos use 2 columns from 3 photos on
+    so the column does not get too tall; the other groups stay one picture wide.
+    """
+    if title == "تصاویر مشتری" or group_count == 1:
+        if count <= 2:
+            return 1 if group_count > 1 or count == 1 else 2
+        return 2
+    return 1
+
+
+def _files_band_rows(order):
+    """How many pictures are stacked in the tallest column."""
+    groups = _files_groups(order)
+    if not groups:
+        return 0
+    return max(-(-len(files) // _group_per_row(title, len(files), len(groups))) for title, files, _ in groups)
+
+
+def generate_files_section(order, customer_img_h=7.5 * cm, include_customer=True, img_w_factor=1.0):
+    """
+    The pictures of the order as columns side by side (right to left): customer photos, Corel files
+    and texture pictures. Inside a column the pictures are stacked top to bottom, each with its file
+    name under it. customer_img_h is the height box of every picture, img_w_factor (1 / page scale)
+    widens the pictures, which are not stretched with the tables. include_customer=False leaves
+    the whole band out (used to measure the rest of the page).
+    """
+    groups = _files_groups(order)
+    if not groups or not include_customer:
+        return []
+    caption_style = ParagraphStyle('FileCaption', fontName='Vazir', fontSize=_fs(7), alignment=TA_CENTER, leading=_fs(9))
+    bar_style = ParagraphStyle('FilesBar', fontName='Vazir', fontSize=_fs(10), alignment=TA_CENTER, textColor=white)
+    total_w = A4[0] - 3 * cm
+    weight_sum = sum(w for _, _, w in groups)
+    pad = 6
+    columns = []
+    widths = []
+    for title, files, weight in groups:
+        col_w = total_w * weight / weight_sum
+        inner_w = col_w - 2 * pad
+        per_row = _group_per_row(title, len(files), len(groups))
+        cell_w = inner_w / per_row
+        bar = Table([[Paragraph(_escape(format_persian_text(title)), bar_style)]], colWidths=[inner_w])
+        bar.setStyle(TableStyle([('BACKGROUND', (0,0), (-1,-1), grey),
+                                 ('TOPPADDING', (0,0), (-1,-1), 2), ('BOTTOMPADDING', (0,0), (-1,-1), 2)]))
         rows = []
         for i in range(0, len(files), per_row):
-            cells = [_thumb_cell(f, caption_style) for f in files[i:i + per_row]]
+            cells = [_thumb_cell(f, caption_style, (cell_w - 6) * img_w_factor, customer_img_h) for f in files[i:i + per_row]]
             cells += [''] * (per_row - len(cells))
             rows.append(list(reversed(cells)))  # RTL: the first file is on the right
-        table = Table(rows, colWidths=[cell_w] * per_row)
-        table.setStyle(TableStyle([
-            ('VALIGN', (0,0), (-1,-1), 'TOP'),
-            ('ALIGN', (0,0), (-1,-1), 'CENTER'),
+        pics = Table(rows, colWidths=[cell_w] * per_row)
+        pics.setStyle(TableStyle([
+            ('VALIGN', (0,0), (-1,-1), 'TOP'), ('ALIGN', (0,0), (-1,-1), 'CENTER'),
             ('LEFTPADDING', (0,0), (-1,-1), 1), ('RIGHTPADDING', (0,0), (-1,-1), 1),
-            ('TOPPADDING', (0,0), (-1,-1), 1), ('BOTTOMPADDING', (0,0), (-1,-1), 3),
+            ('TOPPADDING', (0,0), (-1,-1), 2), ('BOTTOMPADDING', (0,0), (-1,-1), 4),
         ]))
-        story.append(table)
-        story.append(Spacer(1, 4))
-    return story
+        columns.append([bar, Spacer(1, 3), pics])
+        widths.append(col_w)
+    # RTL: the first group is the right-most column
+    band = Table([list(reversed(columns))], colWidths=list(reversed(widths)))
+    band.setStyle(TableStyle([
+        ('VALIGN', (0,0), (-1,-1), 'TOP'),
+        ('LINEAFTER', (0,0), (-2,-1), 0.5, colors.lightgrey),
+        ('LEFTPADDING', (0,0), (-1,-1), pad), ('RIGHTPADDING', (0,0), (-1,-1), pad),
+        ('TOPPADDING', (0,0), (-1,-1), 2), ('BOTTOMPADDING', (0,0), (-1,-1), 2),
+    ]))
+    return [band, Spacer(1, 6)]
 
 
 def generate_texture_section(order):
@@ -357,9 +434,9 @@ def generate_texture_section(order):
     if not rows:
         return []
 
-    title_style = ParagraphStyle('TextureTitle', fontName='Vazir', fontSize=12, alignment=TA_RIGHT, spaceAfter=4)
-    head_style = ParagraphStyle('TextureHead', fontName='Vazir', fontSize=9, alignment=TA_CENTER)
-    cell_style = ParagraphStyle('TextureCell', fontName='Vazir', fontSize=8, alignment=TA_CENTER, leading=11)
+    title_style = ParagraphStyle('TextureTitle', fontName='Vazir', fontSize=_fs(12), alignment=TA_RIGHT, spaceAfter=4)
+    head_style = ParagraphStyle('TextureHead', fontName='Vazir', fontSize=_fs(9), alignment=TA_CENTER)
+    cell_style = ParagraphStyle('TextureCell', fontName='Vazir', fontSize=_fs(8), alignment=TA_CENTER, leading=_fs(11))
 
     frame_w = A4[0] - 3 * cm
     gap = 0.4 * cm
@@ -432,7 +509,7 @@ def _persian_block(text, width=70):
 
 def _section_title_table(title, content, frame_w):
     """A section like the cards of the order details: a dark title bar and the content under it."""
-    title_style = ParagraphStyle('SectionBar', fontName='Vazir', fontSize=10, alignment=TA_RIGHT, textColor=white)
+    title_style = ParagraphStyle('SectionBar', fontName='Vazir', fontSize=_fs(10), alignment=TA_RIGHT, textColor=white)
     bar = Table([[Paragraph(_escape(format_persian_text(title)), title_style)]], colWidths=[frame_w])
     bar.setStyle(TableStyle([
         ('BACKGROUND', (0,0), (-1,-1), grey),
@@ -444,8 +521,8 @@ def _section_title_table(title, content, frame_w):
 
 def _label_value_grid(pairs, frame_w):
     """pairs: list of (label, value); two pairs per row, laid out right to left."""
-    label_style = ParagraphStyle('GridLabel', fontName='Vazir', fontSize=9, alignment=TA_RIGHT, textColor=grey)
-    value_style = ParagraphStyle('GridValue', fontName='Vazir', fontSize=10, alignment=TA_RIGHT, leading=13)
+    label_style = ParagraphStyle('GridLabel', fontName='Vazir', fontSize=_fs(9), alignment=TA_RIGHT, textColor=grey)
+    value_style = ParagraphStyle('GridValue', fontName='Vazir', fontSize=_fs(10), alignment=TA_RIGHT, leading=_fs(13))
     rows = []
     for i in range(0, len(pairs), 2):
         row = []
@@ -455,7 +532,7 @@ def _label_value_grid(pairs, frame_w):
             row.append(Paragraph(_persian_block(value, 40), value_style))
             row.append(Paragraph(_escape(format_persian_text(label)) if label else '', label_style))
         rows.append(row)
-    lw, vw = 3.0 * cm, frame_w / 2 - 3.0 * cm
+    lw, vw = 3.4 * cm, frame_w / 2 - 3.4 * cm
     table = Table(rows, colWidths=[vw, lw, vw, lw])
     table.setStyle(TableStyle([
         ('BOX', (0,0), (-1,-1), 0.5, black),
@@ -476,7 +553,7 @@ def generate_page_one_content(order, machine_data):
     frame_w = A4[0] - 3 * cm
     story = []
 
-    header_style = ParagraphStyle('Header', fontName='Vazir', fontSize=16, alignment=TA_CENTER, spaceAfter=6, spaceBefore=2)
+    header_style = ParagraphStyle('Header', fontName='Vazir', fontSize=_fs(16), alignment=TA_CENTER, spaceAfter=6, spaceBefore=2)
     story.append(Paragraph(_escape(format_persian_text("به نام خدا")), header_style))
 
     # 1. Customer info
@@ -505,7 +582,7 @@ def generate_page_one_content(order, machine_data):
     # 3. Sizing (only when the order has it): sizes across, quantities under them
     sizes = list(order.sizes) if order.has_sizing else []
     if sizes:
-        cell_style = ParagraphStyle('SizeCell', fontName='Vazir', fontSize=9, alignment=TA_CENTER, leading=11)
+        cell_style = ParagraphStyle('SizeCell', fontName='Vazir', fontSize=_fs(9), alignment=TA_CENTER, leading=_fs(11))
         per_row = 10
         col_w = frame_w / (per_row + 1)
         data = []
@@ -544,7 +621,7 @@ def generate_page_one_content(order, machine_data):
     for i in range(1, 9):
         value = OrderValue.query.filter_by(order_id=order.id, value_index=i).first()
         color_values.append(format_persian_text(value.value) if value and value.value else '-')
-    cell_style = ParagraphStyle('ColorCell', fontName='Vazir', fontSize=9, alignment=TA_CENTER, leading=11)
+    cell_style = ParagraphStyle('ColorCell', fontName='Vazir', fontSize=_fs(9), alignment=TA_CENTER, leading=_fs(11))
     color_rows = [
         [Paragraph(str(i), cell_style) for i in range(8, 0, -1)],
         [Paragraph(_escape(v), cell_style) for v in reversed(color_values)],
@@ -558,8 +635,8 @@ def generate_page_one_content(order, machine_data):
     story.extend(_section_title_table("رنگ‌بندی", color_table, frame_w))
 
     # 6. Notes
-    note_label = ParagraphStyle('NoteLabel', fontName='Vazir', fontSize=9, alignment=TA_RIGHT, textColor=grey)
-    note_text = ParagraphStyle('NoteText', fontName='Vazir', fontSize=10, alignment=TA_RIGHT, leading=13)
+    note_label = ParagraphStyle('NoteLabel', fontName='Vazir', fontSize=_fs(9), alignment=TA_RIGHT, textColor=grey)
+    note_text = ParagraphStyle('NoteText', fontName='Vazir', fontSize=_fs(10), alignment=TA_RIGHT, leading=_fs(13))
     notes = [
         ("یادداشت‌های دفتر", order.office_notes),
         ("یادداشت مشتری به دفتر", order.customer_note_to_office),
@@ -625,7 +702,7 @@ def generate_machine_table(machines):
     return story
 
 def generate_job_metrics_section(order, job_metrics):
-    """Generate شاخص کار section for page 1"""
+    """Generate شاخص کار section (top of page 2)"""
     story = []
     
     # Add thick solid line above شاخص کار
