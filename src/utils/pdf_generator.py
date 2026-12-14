@@ -559,10 +559,10 @@ def generate_page_one_content(order, machine_data):
     # 1. Customer info
     form_date = to_persian_date(order.created_at) if order.created_at else '-'
     story.extend(_section_title_table("اطلاعات مشتری", _label_value_grid([
-        ("نام مشتری", order.customer_name or '-'),
         ("شماره فرم", order.form_number or '-'),
-        ("نام طرح", order.sketch_name or '-'),
         ("تاریخ فرم", form_date),
+        ("نام مشتری", order.customer_name or '-'),
+        ("نام طرح", order.sketch_name or '-'),
         ("اولویت", "دارد" if order.is_priority else "ندارد"),
         ("وضعیت", STATUS_LABELS.get(order.status, order.status or '-')),
         ("تاریخ خروج از دفتر", to_persian_date(order.exit_from_office_date)),
@@ -572,9 +572,9 @@ def generate_page_one_content(order, machine_data):
     # 2. Fabric & dimensions
     story.extend(_section_title_table("ابعاد", _label_value_grid([
         ("تراکم", order.fabric_density or '-'),
-        ("برش", order.fabric_cut or '-'),
         ("عرض", order.width or '-'),
         ("طول", order.height or '-'),
+        ("برش", order.fabric_cut or '-'),
         ("تعداد", order.quantity or '-'),
         ("طول کل (متر)", order.total_length_meters or '-'),
     ], frame_w), frame_w))
@@ -610,9 +610,9 @@ def generate_page_one_content(order, machine_data):
         story.extend(_section_title_table("خدمات", _label_value_grid([("نوع سفارش", "رول")], frame_w), frame_w))
     else:
         story.extend(_section_title_table("خدمات", _label_value_grid([
-            ("نوع آهار", order.label_type or '-'),
-            ("نوع برش", order.cut_type or '-'),
-            ("نوع پرس", order.lamination_type or '-'),
+            ("آهار", order.label_type or '-'),
+            ("برش", order.cut_type or '-'),
+            ("پرس", order.lamination_type or '-'),
             ("چسب", order.fusing_type or '-'),
         ], frame_w), frame_w))
 
